@@ -1,0 +1,159 @@
+"""SignalHub：把兩路訊號收進電腦、處理，再用統一的事件與狀態交給遊戲。
+
+用法（任何遊戲引擎都一樣）：
+    hub = SignalHub(emg_source=..., eeg_source=..., profile=..., eeg_model=...)
+    hub.start()
+    每一個畫面：
+        for ev in hub.poll():      # 上次到現在發生的事件
+            ...
+        s = hub.state              # 目前的連續狀態（握力、p_focus、連線狀況）
+    hub.stop()
+訊號處理在背景執行緒進行，不會卡住遊戲畫面。
+"""
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, asdict
+
+
+from ..calibration.profile import Profile
+from ..processing.blink import BlinkDetector
+from ..processing.eeg_state import EegStateEstimator, LinearModel
+from ..processing.emg import ClenchDetector, EmgEnvelope
+from ..signals.base import Source
+from .events import Event
+from ..signals.clock import now
+
+
+@dataclass
+class HubState:
+    t: float = 0.0
+    emg_connected: bool = False
+    eeg_connected: bool = False
+    emg_level: float = 0.0          # 握力比例（約 0-1）
+    emg_active: bool = False        # 目前是否握拳
+    emg_hold_s: float = 0.0         # 這次握拳已持續幾秒
+    p_focus: float | None = None    # 0 放鬆 - 1 專注；還沒算出來時是 None
+    eeg_poor_signal: int | None = None    # BrainLink 回報的訊號品質，0 最好，200 沒戴好
+    attention: int | None = None    # BrainLink 內建的專注度（備用）
+    meditation: int | None = None   # BrainLink 內建的放鬆度（備用）
+    last_blink_t: float | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+class SignalHub:
+    def __init__(self, emg_source: Source | None = None, eeg_source: Source | None = None,
+                 profile: Profile | None = None, eeg_model: LinearModel | None = None,
+                 connect_timeout_s: float = 1.0):
+        self.emg_source = emg_source
+        self.eeg_source = eeg_source
+        self.profile = profile or Profile()
+        self.connect_timeout_s = connect_timeout_s
+        self.state = HubState()
+        self._events: deque[Event] = deque(maxlen=10000)
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+
+        # --- EMG ---
+        self.envelope = EmgEnvelope(emg_source.fs) if emg_source else None
+        e = self.profile.emg
+        self.clench = ClenchDetector(
+            baseline=e.get("baseline", 0.0), mvc=e.get("mvc", 100.0),
+            on_thr=e.get("on_thr", 0.25), off_thr=e.get("off_thr", 0.15))
+        # --- 眨眼 ---
+        self.blink = BlinkDetector(eeg_source.fs if eeg_source else 512.0,
+                                   threshold=self.profile.blink.get("threshold"),
+                                   polarity=self.profile.blink.get("polarity", 0))
+        # --- EEG 狀態：校正檔裡有個人選定的模型就用它，否則用傳入的通用模型 ---
+        q = self.profile.eeg
+        model = LinearModel.from_dict(q["model"]) if q.get("model") else eeg_model
+        self.eeg_state = None
+        if model is not None and eeg_source is not None:
+            self.eeg_state = EegStateEstimator(
+                model, eeg_source.fs, win_s=q.get("win_s", 4.0), step_s=q.get("step_s", 0.5),
+                norm_mean=q.get("norm_mean"), norm_std=q.get("norm_std"))
+
+    # ------------------------------------------------------------ 執行
+    def start(self, background: bool = True) -> "SignalHub":
+        for src in (self.emg_source, self.eeg_source):
+            if src:
+                src.start()
+        if background:
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._loop, name="hub", daemon=True)
+            self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=2.0)
+        for src in (self.emg_source, self.eeg_source):
+            if src:
+                src.stop()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            self.step()
+            time.sleep(0.005)
+
+    def poll(self) -> list[Event]:
+        """取走上次呼叫之後累積的事件（依時間排序）。"""
+        with self._lock:
+            events = sorted(self._events, key=lambda ev: ev.t)
+            self._events.clear()
+        return events
+
+    def _push(self, events: list[Event]) -> None:
+        if events:
+            with self._lock:
+                self._events.extend(events)
+
+    # ------------------------------------------------------------ 處理
+    def step(self) -> None:
+        """處理目前收到的所有資料。背景模式下自動呼叫；不開背景時由外部自己呼叫。"""
+        t_now = now()
+        s = self.state
+        s.t = t_now
+        if self.emg_source:
+            for kind, t, payload in self.emg_source.read():
+                if kind == "samples":
+                    env = self.envelope.process(payload)
+                    self._push(self.clench.process(t, env, self.emg_source.fs))
+            s.emg_level = self.clench.level
+            s.emg_active = self.clench.active
+            s.emg_hold_s = self.clench.hold_s
+            self._update_connection("emg", self.emg_source)
+        if self.eeg_source:
+            for kind, t, payload in self.eeg_source.read():
+                if kind == "samples":
+                    blinks = self.blink.process(t, payload)
+                    for ev in blinks:
+                        if ev.type == "blink":
+                            s.last_blink_t = ev.t
+                    self._push(blinks)
+                    if self.eeg_state:
+                        for t_p, p in self.eeg_state.push(t, payload):
+                            s.p_focus = p
+                            self._push([Event("eeg_state", t_p, {"p_focus": p})])
+                elif kind == "meta":
+                    if "poor_signal" in payload:
+                        s.eeg_poor_signal = payload["poor_signal"]
+                    if "attention" in payload:
+                        s.attention = payload["attention"]
+                    if "meditation" in payload:
+                        s.meditation = payload["meditation"]
+            self._update_connection("eeg", self.eeg_source)
+
+    def _update_connection(self, name: str, src: Source) -> None:
+        connected = src.connected(self.connect_timeout_s)
+        attr = f"{name}_connected"
+        if connected != getattr(self.state, attr):
+            setattr(self.state, attr, connected)
+            self._push([Event("device", now(),
+                              {"name": name, "connected": connected, "error": src.error})])

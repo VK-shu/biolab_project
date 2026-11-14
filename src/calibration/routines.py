@@ -1,0 +1,157 @@
+"""校正用的計算（純函式）：輸入錄好的原始訊號，輸出要存進校正檔的參數。
+
+錄音與提示畫面由呼叫的人負責（目前是 run.py 的文字介面，之後換成遊戲畫面），
+這樣同一套計算可以直接搬進遊戲。
+"""
+from __future__ import annotations
+
+import numpy as np
+from scipy.signal import find_peaks
+
+from ..config import EEG_FS, EMG_FS
+from ..processing.blink import BlinkDetector, blink_filter
+from ..processing.eeg_features import sliding_windows, window_features
+from ..processing.eeg_state import LinearModel, fit_lda
+from ..processing.emg import envelope_offline
+
+
+# ---------------------------------------------------------------- EMG
+def calibrate_emg(rest_raw: np.ndarray, mvc_raw: np.ndarray, fs: float = EMG_FS) -> dict:
+    """rest_raw：手放鬆幾秒的原始 ADC；mvc_raw：用最大力握拳幾秒的原始 ADC。"""
+    skip = int(0.5 * fs)                                  # 丟掉濾波器剛啟動的前 0.5 秒
+    rest_env = envelope_offline(rest_raw, fs)[skip:]
+    mvc_env = envelope_offline(mvc_raw, fs)[skip:]
+    if len(rest_env) < fs or len(mvc_env) < fs:
+        raise ValueError("錄音太短，放鬆與握拳都至少要 1.5 秒")
+    baseline = float(np.median(rest_env))
+    noise = float(1.4826 * np.median(np.abs(rest_env - baseline)))
+    mvc = float(np.percentile(mvc_env, 75))               # 用 75 百分位，不受握到一半鬆掉影響
+    span = mvc - baseline
+    snr = span / max(noise, 1e-9)
+    # 開始閾值：至少要高於放鬆雜訊 8 倍，且不低於最大握力的 20%、不高於 50%
+    on_thr = float(np.clip(8.0 * noise / max(span, 1e-9), 0.20, 0.50))
+    off_thr = 0.6 * on_thr
+    warnings = []
+    if span <= 0 or snr < 10:
+        warnings.append("握拳與放鬆的差異太小，請檢查電極位置、貼片是否貼牢、電路增益")
+    if np.max(mvc_raw) >= 1020 or np.min(mvc_raw) <= 3:
+        warnings.append("握拳時訊號碰到 ADC 上下限（飽和），請降低電路增益")
+    return {"baseline": baseline, "mvc": mvc, "noise": noise, "snr": float(snr),
+            "on_thr": on_thr, "off_thr": off_thr, "warnings": warnings}
+
+
+# ---------------------------------------------------------------- 眨眼
+def calibrate_blink(rest_raw: np.ndarray, blink_raw: np.ndarray, n_blinks: int, fs: float = EEG_FS) -> dict:
+    """rest_raw：眼睛自然張開、盡量不眨眼的幾秒；blink_raw：依提示刻意眨 n_blinks 次的錄音。
+
+    決定兩件事：眨眼主要往哪個方向（polarity）、閾值多高。
+    """
+    skip = int(0.5 * fs)
+    rest = blink_filter(rest_raw, fs)[skip:]
+    blink = blink_filter(blink_raw, fs)[skip:]
+    sigma = float(1.4826 * np.median(np.abs(rest)))
+    best = None
+    for sign in (1, -1):                                  # 正負兩個方向各找最大的 n_blinks 個峰
+        _, props = find_peaks(sign * blink, height=4 * sigma, distance=int(0.25 * fs))
+        heights = np.sort(props["peak_heights"])[::-1][:n_blinks]
+        typical = float(np.median(heights)) if len(heights) else 0.0
+        if best is None or (len(heights), typical) > (best[1], best[2]):
+            best = (sign, len(heights), typical)
+    polarity, n_found, typical = best
+    warnings = []
+    if n_found < n_blinks:
+        warnings.append(f"只找到 {n_found} 次明顯的眨眼（預期 {n_blinks} 次），請重錄或確認頭環位置")
+    threshold = max(6.0 * sigma, 0.4 * typical)
+    # 用算出的設定實際跑一次偵測，確認數量對得上
+    def count(raw):
+        det = BlinkDetector(fs, threshold=threshold, polarity=polarity)
+        return sum(e.type == "blink" for e in det.process(0.0, np.asarray(raw, float)))
+    found, false_in_rest = count(blink_raw), count(rest_raw)
+    if found != n_blinks:
+        warnings.append(f"用此設定偵測到 {found} 次眨眼，與預期的 {n_blinks} 次不同")
+    if false_in_rest:
+        warnings.append(f"不眨眼的那段錄音裡誤判了 {false_in_rest} 次（可能其實有眨眼，或訊號不穩）")
+    return {"threshold": float(threshold), "polarity": int(polarity), "sigma": sigma,
+            "typical_peak": typical, "detected": int(found), "expected": int(n_blinks),
+            "false_in_rest": int(false_in_rest), "warnings": warnings}
+
+
+# ---------------------------------------------------------------- EEG
+def eeg_window_features(raw: np.ndarray, fs: float = EEG_FS, win_s: float = 4.0, step_s: float = 0.5) -> np.ndarray:
+    return np.vstack([window_features(w, fs) for _, w in sliding_windows(np.asarray(raw, float), fs, win_s, step_s)])
+
+
+def calibrate_eeg(relax_raw: np.ndarray, focus_raw: np.ndarray, population_model: LinearModel | None,
+                  fs: float = EEG_FS, win_s: float = 4.0, step_s: float = 0.5, n_folds: int = 3) -> dict:
+    """relax_raw：閉眼放鬆的錄音；focus_raw：專注的錄音（建議各 60 秒）。
+
+    1. 算出個人的特徵平均 / 標準差，之後即時判定時用來標準化。
+    2. 比較兩個模型在這位玩家身上的表現，選比較好的：
+         通用模型（用課程資料集訓練）  vs  個人模型（只用這次校正資料訓練）
+       個人模型的準確度用「依時間切成 n_folds 段、輪流留一段當測試」估計。
+    """
+    n = min(len(relax_raw), len(focus_raw))
+    relax_raw = np.asarray(relax_raw, float)[:n]
+    focus_raw = np.asarray(focus_raw, float)[:n]
+    fold_len = n // n_folds
+    if fold_len < int((win_s + 2 * step_s) * fs):
+        raise ValueError("錄音太短：每一類至少需要約 20 秒，建議 60 秒")
+    feats, labels, folds = [], [], []
+    for label, raw in ((0, relax_raw), (1, focus_raw)):
+        for k in range(n_folds):                          # 視窗不跨段，避免測試資料與訓練資料重疊
+            f = eeg_window_features(raw[k * fold_len:(k + 1) * fold_len], fs, win_s, step_s)
+            feats.append(f)
+            labels.append(np.full(len(f), label))
+            folds.append(np.full(len(f), k))
+    X = np.vstack(feats)
+    y = np.hstack(labels)
+    fold = np.hstack(folds)
+    mean = X.mean(axis=0)
+    std = X.std(axis=0)
+    std = np.where(std < 1e-8, 1.0, std)
+    Xz = (X - mean) / std
+
+    pop_acc = None
+    if population_model is not None:
+        pop_acc = float(((population_model.p_focus(Xz) >= 0.5).astype(int) == y).mean())
+    cv_hits = []
+    for k in range(n_folds):
+        tr, te = fold != k, fold == k
+        m = fit_lda(Xz[tr], y[tr])
+        cv_hits.append(((m.p_focus(Xz[te]) >= 0.5).astype(int) == y[te]).mean())
+    personal_acc = float(np.mean(cv_hits))
+
+    use_personal = population_model is None or personal_acc > pop_acc
+    if use_personal:
+        model = fit_lda(Xz, y, info={"kind": "personal", "windows": int(len(y))})
+        chosen, acc = "personal", personal_acc
+    else:
+        model, chosen, acc = population_model, "population", pop_acc
+    warnings = []
+    if acc < 0.65:
+        warnings.append("這位玩家的放鬆 / 專注不容易分辨，EEG 題建議降低難度或改用替代玩法")
+    return {"norm_mean": [float(v) for v in mean], "norm_std": [float(v) for v in std],
+            "model": model.to_dict(), "chosen": chosen,
+            "population_acc": pop_acc, "personal_acc": personal_acc, "estimated_acc": float(acc),
+            "win_s": win_s, "step_s": step_s, "warnings": warnings}
+
+
+# ---------------------------------------------------------------- 延遲
+def estimate_latency_offset(beat_times: list[float], onset_times: list[float], max_err_s: float = 0.4) -> dict:
+    """節奏校正：玩家跟著固定節拍握拳，算出「握拳事件時間 - 節拍時間」的中位數。
+
+    這個數字包含藍牙傳輸、濾波延遲與玩家習慣的提前 / 落後，節奏題判定前直接扣掉。
+    """
+    beats = np.asarray(sorted(beat_times), float)
+    errs = []
+    for t in onset_times:
+        i = int(np.argmin(np.abs(beats - t)))
+        if abs(t - beats[i]) <= max_err_s:
+            errs.append(t - beats[i])
+    if len(errs) < 3:
+        return {"offset_s": 0.0, "jitter_s": None, "n": len(errs),
+                "warnings": ["對到的拍數太少，無法估計延遲"]}
+    errs = np.asarray(errs)
+    return {"offset_s": float(np.median(errs)),
+            "jitter_s": float(1.4826 * np.median(np.abs(errs - np.median(errs)))),
+            "n": int(len(errs)), "warnings": []}

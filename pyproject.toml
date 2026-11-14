@@ -1,0 +1,17 @@
+[project]
+name = "biolab-final-project"
+version = "0.1.0"
+description = "以 EEG 與 EMG 控制的密室逃脫遊戲：電腦端訊號處理"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "pyserial",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["src/tests"]

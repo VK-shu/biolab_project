@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>異變之家｜訊號互動原型</title>
+  <!-- 字型從網路載入，而且不擋畫面：沒有網路或網路很慢時，直接用電腦裡的明體 / 黑體，遊戲照常開始 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;700;900&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="backdrop" aria-hidden="true"></div>
+
+  <header id="hud" aria-label="訊號狀態">
+    <span id="hud-mode" class="mode">連線中</span>
+    <div class="meter" id="hud-emg">
+      <span class="dot"></span><span class="name">握力</span>
+      <span class="track"><span class="fill"></span></span>
+      <span class="num">沒有訊號</span>
+    </div>
+    <div class="meter" id="hud-eeg">
+      <span class="dot"></span><span class="name">放鬆</span>
+      <span class="track scale"><span class="needle"></span></span>
+      <span class="name">專注</span>
+      <span class="num">沒有訊號</span>
+    </div>
+    <span id="hud-blink" class="blink">眨眼</span>
+    <span id="hud-link" class="alert" hidden>與電腦端的連線中斷，正在重新連線</span>
+  </header>
+
+  <main id="stage"><p class="booting">正在連接訊號</p></main>
+
+  <footer id="keys" hidden></footer>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

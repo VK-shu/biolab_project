@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# 本機資料（校正檔、原始訊號、特徵快取），不進版控
+data/raw/
+data/processed/
+data/profiles/
+*.log
+.DS_Store
+
+# 課程提供的 EEG 資料集：只保留空資料夾，內容不進版控
+bci_dataset_115-1_anon/*
+!bci_dataset_115-1_anon/.gitkeep
+
+# 故事設定（組內文件，先不公開）
+story/
+
+# 早期實驗的參考程式（lab2 / lab3，含廠商工具與課程資料）
+reference/
