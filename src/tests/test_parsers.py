@@ -87,3 +87,14 @@ def test_sample_clock_removes_jitter():
     errs = np.array(errs[20:])
     assert errs.std() < 0.004                 # 抖動從 ±20 ms 降到幾毫秒
     assert 0.018 < errs.mean() < 0.030        # 剩下的是固定延遲，可由校正扣掉
+
+
+def test_serial_dump_recognizes_formats():
+    from src.tools.serial_dump import describe
+
+    tg = b"".join(tg_packet(raw_row(v)) for v in range(-20, 20))
+    text = describe(tg)
+    assert "AA AA（ThinkGear 封包開頭）出現 40 次" in text and "04×40" in text
+    assert "lab2 EMG" in describe(emg_bytes(list(range(500, 540))))
+    assert "鮑率可能不對" in describe(bytes(range(1, 100)))
+    assert describe(b"") == "共 0 位元組"
