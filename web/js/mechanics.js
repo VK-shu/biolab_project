@@ -107,3 +107,85 @@ export function estimateLatencyOffset(beats, onsets, maxErrS = 0.4) {
   const jitterS = 1.4826 * median(errs.map((e) => Math.abs(e - offsetS)));
   return { offsetS, jitterS, n: errs.length, ok: true };
 }
+
+/**
+ * 密碼題的選項游標（只在網頁版，沒有 Python 版）。兩種移動方式：
+ *   'step'   每收到一次眨眼（或連眨）就往右一格：move(t)
+ *   'cycle'  自動輪播，每 cycleS 秒往右一格，不用眨眼
+ * 握拳確認 confirm(tc)：選「tc - guardS 那一刻」游標所在的選項。
+ *   guardS：握拳前一瞬間的眨眼常常是用力時臉部連帶的，不算；輪播時也等於給玩家一點反應時間。
+ *   確認後 lockS 秒內的眨眼都不算，輪播也停在選到的選項上，等 lockS 秒後才繼續（這就是「鎖定游標」）。
+ * 所有時間都是事件發生的時間（秒），不是收到事件的時間，所以腦波與肌電傳得快慢不同也不會選錯。
+ * 腦波的眨眼事件可能比握拳晚到，所以呼叫的人最好等一下（例如 0.35 秒）再呼叫 confirm。
+ */
+export class OptionPicker {
+  constructor(n, { mode = 'step', cycleS = 1.2, guardS = 0.25, lockS = 0.6, t0 = 0 } = {}) {
+    if (mode !== 'step' && mode !== 'cycle') throw new Error("mode 只能是 'step' 或 'cycle'");
+    Object.assign(this, { n, mode, cycleS, guardS, lockS });
+    this.anchorT = t0;          // 這個時間之前的移動都不算（上一次確認的鎖定結束、或切換模式的時間）
+    this.anchorIdx = 0;         // anchorT 那一刻游標的位置
+    this.moves = [];            // anchorT 之後、被接受的移動時間
+    this.accepted = 0;
+    this.ignored = 0;           // 被忽略的移動（落在鎖定期間，或晚到）
+  }
+
+  /** 一次眨眼。回傳這次有沒有被接受。 */
+  move(t) {
+    if (this.mode !== 'step') return false;
+    if (t <= this.anchorT) {
+      this.ignored += 1;
+      return false;
+    }
+    this.moves.push(t);
+    this.moves.sort((a, b) => a - b);
+    this.accepted += 1;
+    return true;
+  }
+
+  indexAt(t) {
+    if (t <= this.anchorT) return this.anchorIdx;
+    const steps = this.mode === 'cycle'
+      ? Math.floor((t - this.anchorT) / this.cycleS)
+      : this.moves.filter((m) => m <= t).length;
+    return (this.anchorIdx + steps) % this.n;
+  }
+
+  /** 鎖定中（上一次確認後 lockS 秒內）。 */
+  locked(t) { return t < this.anchorT; }
+
+  /** 握拳確認。回傳選到的選項；在上一次確認的鎖定期間內握拳則回傳 null（當成同一次）。 */
+  confirm(tc) {
+    if (tc < this.anchorT) return null;
+    const idx = this.indexAt(tc - this.guardS);
+    const lockEnd = tc + this.lockS;
+    const dropped = this.moves.filter((m) => m > tc - this.guardS && m <= lockEnd).length;
+    this.ignored += dropped;
+    this.accepted -= dropped;
+    this.anchorIdx = idx;
+    this.anchorT = lockEnd;
+    this.moves = this.moves.filter((m) => m > lockEnd);
+    return idx;
+  }
+
+  /** 中途換移動方式：游標留在現在的位置。 */
+  setMode(mode, t) {
+    if (mode !== 'step' && mode !== 'cycle') throw new Error("mode 只能是 'step' 或 'cycle'");
+    this.anchorIdx = this.indexAt(t);
+    this.anchorT = Math.max(t, this.anchorT);
+    this.moves = [];
+    this.mode = mode;
+  }
+}
+
+/**
+ * 依開局校正估計的 EEG 準確度放寬 EEG 題的難度。
+ * table：[{ below: 0.65, needScale: 0.6, decayScale: 0.4, label: '...' }, ...]，取第一個 acc < below 的規則。
+ * acc 不是數字（沒有校正檔）時不調整。
+ */
+export function adaptState(cfg, acc, table = []) {
+  const base = { needS: cfg.needS, decay: cfg.decay, label: null };
+  if (typeof acc !== 'number' || !Number.isFinite(acc)) return base;
+  const rule = [...table].sort((a, b) => a.below - b.below).find((r) => acc < r.below);
+  if (!rule) return base;
+  return { needS: cfg.needS * rule.needScale, decay: cfg.decay * rule.decayScale, label: rule.label };
+}

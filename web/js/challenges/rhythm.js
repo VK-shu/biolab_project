@@ -75,6 +75,8 @@ export function run(env, cfg) {
           ['已扣掉的延遲', ms(env.offsetS)]],
         note: passed || mean === null || Math.abs(mean) < 0.05 ? null
           : `每一下都${mean > 0 ? '偏晚' : '偏早'}，可以回選單做一次節拍延遲校正。`,
+        metrics: { hits: judge.hits, beats: cfg.beats, accuracy: judge.accuracy, meanErrorS: mean,
+          extraHits: judge.extraHits, offsetS: env.offsetS, windowS: cfg.windowS, errorsS: judge.errors },
       });
     }
   });

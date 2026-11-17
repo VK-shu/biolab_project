@@ -49,10 +49,34 @@ export const CHALLENGES = {
     passAccuracy: 0.8,     // 命中率多少算通過
     travelS: 2.0,          // 音符從右邊走到判定圈要幾秒
   },
+  password: {
+    title: '密碼輸入',
+    needs: 'emg',          // 一定要有肌電（握拳確認）；沒有腦波時只能用自動輪播
+    seal: '密',
+    summary: '眨眼移動，握拳確認',
+    backdrop: null,
+    length: 4,             // 幾位數
+    code: null,            // 固定密碼（字串）；null：用專注題看清楚的數字，沒玩過專注題就隨機並直接顯示
+    input: 'blink',        // 一開始的輸入方式：'blink' 眨一下移一格、'double' 連眨兩下移一格、'cycle' 自動輪播
+                           // 題目中按 M 可以切換。要用哪一種，等 python -m src.tools.blink_study 的結果再決定
+    cycleS: 1.2,           // 自動輪播時每個選項停幾秒
+    guardS: 0.25,          // 握拳前這麼短時間內的眨眼不算；輪播時以握拳前這一刻的選項為準
+    lockS: 0.6,            // 確認後鎖定游標幾秒（期間的眨眼不算、輪播暫停）
+    settleS: 0.35,         // 握拳後等多久才結算（等可能晚到的眨眼事件）
+    timeoutS: 180,
+  },
 };
 
+// 依開局校正估計的 EEG 準確度放寬放鬆題與專注題（校正檔沒有準確度時不調整）。
+// 課程資料集 21 人裡約 1/7 的人低於 0.60，不放寬的話這些人會卡很久。
+// needScale：要累積的秒數乘上多少；decayScale：不在狀態時倒退的速度乘上多少。取第一個 acc < below 的規則。
+export const EEG_ADAPT = [
+  { below: 0.65, needScale: 0.6, decayScale: 0.4, label: '放寬很多' },
+  { below: 0.75, needScale: 0.8, decayScale: 0.7, label: '稍微放寬' },
+];
+
 // 選單上的順序，也是「依序全部進行」的順序
-export const ORDER = ['hold', 'relax', 'focus', 'rhythm'];
+export const ORDER = ['hold', 'relax', 'focus', 'rhythm', 'password'];
 
 // 節拍延遲校正
 export const LATENCY = {

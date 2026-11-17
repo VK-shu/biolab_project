@@ -11,7 +11,8 @@
 //                                      ev = { type, t, data }，t 已經換算成瀏覽器的時間（秒，與 nowS() 同一個時鐘）
 //   source.on('link', ({ connected }) => ...)   與電腦端的連線狀況
 //   source.sim.emg / source.sim.eeg    這一路是不是模擬訊號（是的話可以用下面的函式控制）
-//   source.clenchOn() / clenchOff() / clench(秒) / setEeg('focus'|'relax') / blink()
+//   source.clenchOn() / clenchOff() / clench(秒) / setEeg('focus'|'relax') / blink() / doubleBlink()
+//   source.log({ what: 'start' | 'end' | 'abort' | 'note', ... })   寫進電腦端的紀錄檔（data/logs/）
 
 import { ClockSync, nowS } from './clock.js';
 
@@ -93,6 +94,10 @@ export class BridgeSource extends Emitter {
   clench(durationS = 0.2) { if (this.sim.emg) this.#cmd({ cmd: 'clench', duration: durationS }); }
   setEeg(state) { if (this.sim.eeg) this.#cmd({ cmd: 'eeg', state }); }
   blink() { if (this.sim.eeg) this.#cmd({ cmd: 'blink' }); }
+  doubleBlink() { if (this.sim.eeg) this.#cmd({ cmd: 'double_blink' }); }
+
+  /** 寫一筆題目紀錄到電腦端的紀錄檔。電腦端沒開紀錄時也不會出錯。 */
+  log(entry) { return this.#cmd({ cmd: 'log', ...entry }); }
 
   /** 把節拍延遲校正值存回電腦端的校正檔。 */
   saveLatency({ offsetS, jitterS, n }) {
@@ -104,7 +109,8 @@ export class LocalSimSource extends Emitter {
   constructor() {
     super();
     this.kind = 'local';
-    this.info = { emg: true, eeg: true, eeg_state: true, sim_emg: true, sim_eeg: true, profile: null, latency_offset_s: null };
+    this.info = { emg: true, eeg: true, eeg_state: true, sim_emg: true, sim_eeg: true, profile: null, latency_offset_s: null,
+      eeg_acc: null, eeg_idle_focus: null, blink_calibrated: false, log: null };
     this.sim = { emg: true, eeg: true };
     this.linked = true;
     this.state = { ...blankState(), emg_connected: true, eeg_connected: true, p_focus: 0.5, eeg_poor_signal: 0 };
@@ -173,6 +179,17 @@ export class LocalSimSource extends Emitter {
     this.state.last_blink_t = nowS();
     this.#emitEvent('blink', { strength: 2 });
   }
+
+  doubleBlink() {
+    const t0 = nowS();
+    this.blink();
+    setTimeout(() => {
+      this.blink();
+      this.#emitEvent('double_blink', { interval: nowS() - t0 });
+    }, 300);
+  }
+
+  async log() { return { ok: true, logged: false }; }
 
   async saveLatency() { return { ok: true, saved: null }; }
 }
