@@ -153,7 +153,7 @@ class Bridge:
             return self._log_game(body)
         result = self._command(cmd, body)
         if self.log and cmd != "save_latency":
-            self.log.write("cmd", **body)
+            self.log.write("cmd", **{k: v for k, v in body.items() if k not in SessionLog.RESERVED})
         return result
 
     def _log_game(self, body: dict) -> dict:
@@ -164,7 +164,7 @@ class Bridge:
             raise ValueError("紀錄太長")
         if self.log is None:
             return {"ok": True, "logged": False}
-        self.log.write("game", **{k: v for k, v in body.items() if k != "cmd"})
+        self.log.write("game", **{k: v for k, v in body.items() if k != "cmd" and k not in SessionLog.RESERVED})
         return {"ok": True, "logged": True}
 
     def _command(self, cmd, body: dict) -> dict:

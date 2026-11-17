@@ -39,7 +39,10 @@ class SessionLog:
         safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in tag) or "session"
         return LOG_DIR / f"{time.strftime('%Y%m%d_%H%M%S')}_{safe}.jsonl"
 
+    RESERVED = ("kind", "t", "wall")
+
     def write(self, kind: str, t: float | None = None, **fields) -> None:
+        fields = {k: v for k, v in fields.items() if k not in self.RESERVED}     # 這三個欄位由紀錄檔自己填
         line = to_json({"kind": kind, "t": now() if t is None else t,
                         "wall": time.strftime("%Y-%m-%dT%H:%M:%S"), **fields})
         with self._lock:
