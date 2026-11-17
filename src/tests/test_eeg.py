@@ -57,3 +57,27 @@ def test_calibrate_and_realtime_estimator_agree():
     assert np.mean([p for _, p in out]) < 0.2         # 放鬆 -> p_focus 低
     est.reset()
     assert np.mean([p for _, p in est.push(0.0, fake_eeg(8, "focus", 6))]) > 0.8
+
+
+def test_state_check_flags_eyes_open_idle():
+    from src.calibration.routines import calibrate_eeg, check_eeg_states
+    from src.signals.sim import SimEegSource
+
+    src = SimEegSource(seed=3)
+    pos = 0
+
+    def take(seconds, state):
+        nonlocal pos
+        src.state = state
+        n = int(seconds * 512)
+        x = src._chunk(n, pos / 512)
+        pos += n
+        return x
+
+    relax, focus = take(30, "relax"), take(30, "focus")
+    cal = calibrate_eeg(relax, focus, None)
+    good = check_eeg_states({"relax": relax, "focus": focus, "idle": take(20, "relax")}, cal)
+    assert good["focus"]["frac_focus"] > 0.8 and good["relax"]["frac_relax"] > 0.8
+    assert not good["warnings"]                       # 放空時被判成放鬆：專注題還有意義
+    bad = check_eeg_states({"focus": focus, "idle": take(20, "focus")}, cal)
+    assert bad["idle"]["frac_focus"] > 0.8 and bad["warnings"]

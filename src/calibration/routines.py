@@ -136,6 +136,35 @@ def calibrate_eeg(relax_raw: np.ndarray, focus_raw: np.ndarray, population_model
             "win_s": win_s, "step_s": step_s, "warnings": warnings}
 
 
+def check_eeg_states(segments: dict[str, np.ndarray], eeg_cal: dict, fs: float = EEG_FS,
+                     threshold: float = 0.6) -> dict:
+    """用校正好的模型，看每一段錄音的 p_focus 分布。主要用來檢查「睜眼放空」（idle）。
+
+    實驗三與課程資料集的「專注」都是張眼注視，「放鬆」是閉眼，模型學到的有一部分是張眼 / 閉眼。
+    如果玩家只是張著眼放空，p_focus 也一樣高，專注題就等於只要睜眼就會過。
+    segments：名稱 -> 原始腦波，例如 {"relax": ..., "focus": ..., "idle": ...}。
+    relax 與 focus 通常就是校正用的那兩段（模型看過），結果偏樂觀；idle 沒有用來訓練。
+    """
+    model = LinearModel.from_dict(eeg_cal["model"])
+    mean = np.asarray(eeg_cal["norm_mean"], float)
+    std = np.asarray(eeg_cal["norm_std"], float)
+    win_s, step_s = eeg_cal.get("win_s", 4.0), eeg_cal.get("step_s", 0.5)
+    out: dict = {"threshold": threshold}
+    for name, raw in segments.items():
+        if raw is None or len(raw) < int((win_s + step_s) * fs):
+            continue
+        p = model.p_focus((eeg_window_features(raw, fs, win_s, step_s) - mean) / std)
+        out[name] = {"mean": float(np.mean(p)), "frac_focus": float(np.mean(p >= threshold)),
+                     "frac_relax": float(np.mean(p <= 1 - threshold)), "windows": int(len(p))}
+    warnings = []
+    idle, focus = out.get("idle"), out.get("focus")
+    if idle and focus and idle["frac_focus"] >= max(0.5, 0.8 * focus["frac_focus"]):
+        warnings.append(f"睜眼放空時也有 {idle['frac_focus']:.0%} 的視窗被判成專注（專注時 {focus['frac_focus']:.0%}），"
+                        "專注題只要睜眼就很容易過。可以考慮提高專注題的門檻，或改成和個人基線比較")
+    out["warnings"] = warnings
+    return out
+
+
 # ---------------------------------------------------------------- 延遲
 def estimate_latency_offset(beat_times: list[float], onset_times: list[float], max_err_s: float = 0.4) -> dict:
     """節奏校正：玩家跟著固定節拍握拳，算出「握拳事件時間 - 節拍時間」的中位數。
