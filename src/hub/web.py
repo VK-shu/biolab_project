@@ -18,17 +18,22 @@
                       瀏覽器用 now 對時，再把 t 換算成自己的時間，所以判定不受傳輸快慢影響。
     POST /cmd         瀏覽器送來的指令（JSON）：
                           {"cmd": "clench_on"} / {"cmd": "clench_off"} / {"cmd": "clench", "duration": 0.2}
-                          {"cmd": "eeg", "state": "focus" 或 "relax"} / {"cmd": "blink"}     以上只有模擬訊號能用
+                          {"cmd": "eeg", "state": "focus" 或 "relax"} / {"cmd": "blink"} / {"cmd": "double_blink"}
+                                                                          以上只有模擬訊號能用
                           {"cmd": "save_latency", "offset_s": 0.09, "jitter_s": 0.02, "n": 10}  存節拍延遲校正值
+                          {"cmd": "log", "what": "start" / "end" / "abort" / "note", ...}       寫進紀錄檔
 只聽本機（127.0.0.1），別台電腦連不進來。
+
+紀錄檔：預設把所有事件、每 0.1 秒的狀態、每一題的開始與結果寫到 data/logs/（格式見 src/hub/session_log.py），
+加 --no-log 關掉。看摘要：python -m src.tools.log_summary data/logs/<檔名>.jsonl
 """
 from __future__ import annotations
 
 import argparse
 import json
-import math
 import queue
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -38,41 +43,26 @@ from pathlib import Path
 from ..config import ROOT
 from ..signals.clock import now
 from ..tools.common import add_device_args, build_hub
+from .events import to_json
 from .hub import SignalHub
+from .session_log import SessionLog
 
 WEB_DIR = ROOT / "web"
 ASSET_DIR = ROOT / "assets"
 
 
-def _clean(obj):
-    """整理成瀏覽器一定讀得懂的 JSON：numpy 數值轉成一般數字，NaN / 無限大轉成 null。
-
-    Python 的 json 會把 NaN 原樣寫出去，但瀏覽器的 JSON.parse 不接受，整則訊息會壞掉。
-    """
-    if isinstance(obj, float):
-        return obj if math.isfinite(obj) else None
-    if isinstance(obj, dict):
-        return {k: _clean(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_clean(v) for v in obj]
-    if hasattr(obj, "item"):
-        return _clean(obj.item())
-    return obj
-
-
-def to_json(obj) -> str:
-    return json.dumps(_clean(obj), ensure_ascii=False, default=str, allow_nan=False)
-
-
 class Bridge:
     """把 hub 的事件與狀態分送給所有連進來的瀏覽器分頁，並處理瀏覽器送來的指令。"""
 
+    LOG_WHATS = ("start", "end", "abort", "note")
+
     def __init__(self, hub: SignalHub, rate: float = 30.0, profile_path: Path | None = None,
-                 save_profile: bool = False):
+                 save_profile: bool = False, log: SessionLog | None = None):
         self.hub = hub
         self.rate = rate
         self.profile_path = profile_path
         self.save_profile = save_profile
+        self.log = log
         self._clients: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -118,7 +108,11 @@ class Bridge:
         while not self._stop.is_set():
             for ev in self.hub.poll():
                 self._broadcast({"kind": "event", **ev.to_dict()})
+                if self.log:
+                    self.log.event(ev)
             t = now()
+            if self.log:
+                self.log.state(self.hub.state.to_dict(), t)
             if t >= next_state:
                 self._broadcast({"kind": "state", **self.hub.state.to_dict()})
                 next_state = t + 1.0 / self.rate
@@ -135,6 +129,8 @@ class Bridge:
 
     def info(self) -> dict:
         hub = self.hub
+        q = hub.profile.eeg
+        idle = (q.get("state_check") or {}).get("idle") or {}
         return {
             "emg": hub.emg_source is not None,
             "eeg": hub.eeg_source is not None,
@@ -143,12 +139,35 @@ class Bridge:
             "sim_eeg": self._sim_eeg() is not None,
             "profile": hub.profile.name if (hub.profile.emg or hub.profile.eeg) else None,
             "latency_offset_s": hub.profile.latency.get("offset_s"),
+            "eeg_acc": q.get("estimated_acc"),                 # 開局校正估計的放鬆 / 專注準確度（遊戲用來調難度）
+            "eeg_idle_focus": idle.get("frac_focus"),          # 睜眼放空時被判成專注的比例（校正有錄才有）
+            "blink_calibrated": bool(hub.profile.blink.get("threshold")),
+            "log": self.log.path.name if self.log else None,
             "now": now(),
         }
 
     def command(self, body: dict) -> dict:
         """執行一個指令。內容不合法時丟 ValueError。"""
         cmd = body.get("cmd")
+        if cmd == "log":
+            return self._log_game(body)
+        result = self._command(cmd, body)
+        if self.log and cmd != "save_latency":
+            self.log.write("cmd", **body)
+        return result
+
+    def _log_game(self, body: dict) -> dict:
+        what = body.get("what")
+        if what not in self.LOG_WHATS:
+            raise ValueError(f"what 只能是 {' / '.join(self.LOG_WHATS)}")
+        if len(to_json(body)) > 20000:
+            raise ValueError("紀錄太長")
+        if self.log is None:
+            return {"ok": True, "logged": False}
+        self.log.write("game", **{k: v for k, v in body.items() if k != "cmd"})
+        return {"ok": True, "logged": True}
+
+    def _command(self, cmd, body: dict) -> dict:
         if cmd in ("clench_on", "clench_off", "clench"):
             emg = self._sim_emg()
             if emg is None:
@@ -160,12 +179,15 @@ class Bridge:
             else:
                 emg.clench(float(body.get("duration", 0.2)))
             return {"ok": True}
-        if cmd in ("eeg", "blink"):
+        if cmd in ("eeg", "blink", "double_blink"):
             eeg = self._sim_eeg()
             if eeg is None:
                 raise ValueError("目前的 EEG 不是模擬訊號，不能用指令控制")
             if cmd == "blink":
                 eeg.blink()
+            elif cmd == "double_blink":                   # 兩次眨眼相隔 0.3 秒，偵測器會另外送出 double_blink
+                eeg.blink()
+                threading.Timer(0.3, eeg.blink).start()
             else:
                 if body.get("state") not in ("focus", "relax"):
                     raise ValueError("state 只能是 focus 或 relax")
@@ -181,6 +203,8 @@ class Bridge:
             saved = None
             if self.save_profile:
                 saved = str(profile.save(self.profile_path))
+            if self.log:
+                self.log.write("game", what="note", id="latency", latency=profile.latency)
             return {"ok": True, "saved": saved}
         raise ValueError(f"不認得的指令：{cmd!r}")
 
@@ -296,6 +320,7 @@ def main() -> None:
     ap.add_argument("--rate", type=float, default=30.0, help="每秒送幾次狀態")
     ap.add_argument("--no-browser", action="store_true", help="不要自動開瀏覽器")
     ap.add_argument("--verbose", action="store_true", help="印出每一個網頁請求")
+    ap.add_argument("--no-log", action="store_true", help="不要寫紀錄檔（預設寫到 data/logs/）")
     args = ap.parse_args()
 
     # 模擬時用可以即時控制的合成腦波，並關掉自動握拳，全部交給網頁上的鍵盤
@@ -303,7 +328,18 @@ def main() -> None:
     if hasattr(hub.emg_source, "period_s"):
         hub.emg_source.period_s = None
     profile_path = Path(args.profile) if args.profile and Path(args.profile).exists() else None
-    bridge = Bridge(hub, rate=args.rate, profile_path=profile_path, save_profile=bool(args.profile))
+    log = None
+    if not args.no_log:
+        tag = hub.profile.name if args.profile else ("sim" if args.sim else "noprofile")
+        log = SessionLog(SessionLog.default_path(tag))
+    bridge = Bridge(hub, rate=args.rate, profile_path=profile_path, save_profile=bool(args.profile), log=log)
+    if log:
+        p = hub.profile
+        log.write("session", argv=sys.argv[1:], info=bridge.info(), profile={
+            "name": p.name, "created": p.created, "emg": {k: p.emg.get(k) for k in ("snr", "on_thr", "off_thr")},
+            "blink": {k: p.blink.get(k) for k in ("threshold", "polarity", "detected", "false_in_rest")},
+            "eeg": {k: p.eeg.get(k) for k in ("chosen", "estimated_acc", "population_acc", "personal_acc")},
+            "latency": p.latency})
     try:
         server = make_server(bridge, args.host, args.port, args.verbose)
     except OSError as exc:
@@ -312,6 +348,8 @@ def main() -> None:
     bridge.start()
     url = f"http://{args.host}:{args.port}/"
     print(f"遊戲網頁：{url}　（按 Ctrl+C 結束）")
+    if log:
+        print(f"紀錄檔：{log.path}")
     if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
@@ -322,6 +360,9 @@ def main() -> None:
         server.server_close()
         bridge.stop()
         hub.stop()
+        if log:
+            log.close()
+            print(f"紀錄檔已存：{log.path}（摘要：python -m src.tools.log_summary {log.path}）")
 
 
 if __name__ == "__main__":

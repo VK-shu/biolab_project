@@ -145,13 +145,14 @@ class SimEegSource(Source):
         super().__init__()
         self._rng = np.random.default_rng(seed)
         self.state = "focus"          # "focus" 或 "relax"，可隨時改
-        self._blink_queue: list[np.ndarray] = []
+        self._blinks: list[np.ndarray] = []     # 正在播放的眨眼波形（剩下還沒播的部分），可以互相重疊
         self._lock = threading.Lock()
         self._pink = 0.0
 
     def blink(self, amp: float = 400.0) -> None:
+        """從下一批資料開始加入一次眨眼。連續呼叫時各自從呼叫的時間開始，所以可以模擬連眨兩次。"""
         with self._lock:
-            self._blink_queue.append(synth_blink(self.fs, amp))
+            self._blinks.append(synth_blink(self.fs, amp))
 
     def _chunk(self, n: int, t0: float) -> np.ndarray:
         t = t0 + np.arange(n) / self.fs
@@ -166,14 +167,13 @@ class SimEegSource(Source):
         beta = (3.0 if self.state == "relax" else 10.0) * np.sin(2 * np.pi * 21.0 * t)
         x = white + slow + alpha + beta
         with self._lock:
-            if self._blink_queue:
-                b = self._blink_queue[0]
+            remaining = []
+            for b in self._blinks:
                 take = min(n, len(b))
                 x[:take] += b[:take]
-                if take == len(b):
-                    self._blink_queue.pop(0)
-                else:
-                    self._blink_queue[0] = b[take:]
+                if take < len(b):
+                    remaining.append(b[take:])
+            self._blinks = remaining
         return np.clip(np.round(x), -2048, 2047)
 
     def _run(self) -> None:
