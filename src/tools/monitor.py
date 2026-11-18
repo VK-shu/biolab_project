@@ -28,6 +28,12 @@ def main() -> None:
     args = ap.parse_args()
     hub = build_hub(args).start()
     t0 = now()
+    if hub.eeg_source is not None and hasattr(hub.eeg_source, "using_official"):
+        src = hub.eeg_source
+        if src.using_official:
+            print("[BrainLink] 使用官方 BrainLinkParser SDK")
+        else:
+            print(f"[BrainLink] 官方 SDK 載入失敗，退回自寫 parser。原因：{src.import_error}")
     print("按 Ctrl+C 結束")
     try:
         while not args.seconds or now() - t0 < args.seconds:
