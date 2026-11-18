@@ -36,6 +36,8 @@ def main() -> None:
     ap.add_argument("--name", required=True, help="玩家代號（校正檔檔名）")
     ap.add_argument("--eeg-seconds", type=float, default=60.0, help="放鬆與專注各錄幾秒")
     ap.add_argument("--idle-seconds", type=float, default=30.0, help="睜眼放空錄幾秒（0 = 不錄）")
+    ap.add_argument("--win-s", type=float, default=4.0, help="EEG 判定視窗長度（秒）。縮短可降低延遲，但準確度會下降，建議先用預設 4 秒，想要更快再試 1.5-2 秒")
+    ap.add_argument("--step-s", type=float, default=0.5, help="EEG 判定視窗每次往前移動幾秒（愈小愈即時更新，但不影響單次判定的延遲）")
     ap.add_argument("--no-prompt", action="store_true", help="不等按 Enter（自動測試用）")
     args = ap.parse_args()
     emg, eeg = build_sources(args, synth_eeg=True)
@@ -115,7 +117,7 @@ def main() -> None:
             idle = record(eeg, args.idle_seconds, settle_s=1.0)
             beep()
         eeg.stop()
-        profile.eeg = calibrate_eeg(relax, focus, population, eeg.fs)
+        profile.eeg = calibrate_eeg(relax, focus, population, eeg.fs, win_s=args.win_s, step_s=args.step_s)
         _show("EEG", profile.eeg, ["chosen", "population_acc", "personal_acc", "estimated_acc"])
         check = check_eeg_states({"relax": relax, "focus": focus, "idle": idle}, profile.eeg, eeg.fs)
         profile.eeg["state_check"] = check

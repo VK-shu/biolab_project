@@ -108,7 +108,7 @@ def calibrate_blink(rest_raw: np.ndarray, blink_raw: np.ndarray, n_blinks: int, 
     warnings = []
     if n_found < n_blinks:
         warnings.append(f"只找到 {n_found} 次明顯的眨眼（預期 {n_blinks} 次），請重錄或確認頭環位置")
-    threshold = max(6.0 * sigma, 0.4 * typical)
+    threshold = max(8.0 * sigma, 0.5 * typical)
     # 用算出的設定實際跑一次偵測，確認數量對得上
     def count(raw):
         det = BlinkDetector(fs, threshold=threshold, polarity=polarity)

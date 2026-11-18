@@ -39,7 +39,7 @@ def blink_filter(x: np.ndarray, fs: float = EEG_FS) -> np.ndarray:
 
 class BlinkDetector:
     def __init__(self, fs: float = EEG_FS, threshold: float | None = None, polarity: int = 0,
-                 k: float = 6.0, min_threshold: float = 40.0, min_dur_s: float = 0.03,
+                 k: float = 8.0, min_threshold: float = 40.0, min_dur_s: float = 0.03,
                  max_dur_s: float = 0.5, rebound_s: float = 0.3,
                  double_min_s: float = 0.12, double_max_s: float = 0.6):
         self.fs = fs
