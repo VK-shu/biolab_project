@@ -8,8 +8,9 @@ import { run as runHold } from './challenges/hold.js';
 import { run as runState } from './challenges/state.js';
 import { run as runRhythm } from './challenges/rhythm.js';
 import { run as runLatency } from './challenges/latency.js';
+import { run as runPassword } from './challenges/password.js';
 
-const RUNNERS = { hold: runHold, relax: runState, focus: runState, rhythm: runRhythm, latency: runLatency };
+const RUNNERS = { hold: runHold, relax: runState, focus: runState, rhythm: runRhythm, latency: runLatency, password: runPassword };
 const SEAL = { emg: '肌', eeg: '腦' };
 const OFFSET_KEY = 'biolab.local_sim.latency_offset_s';
 
@@ -18,12 +19,17 @@ const AUTO = new URLSearchParams(location.search).has('auto');   // 網址加 ?a
 
 let source = null;
 let active = null;            // 正在進行的題目
+let activeId = null;
 let offsetS = 0;              // 節拍題要扣掉的延遲
 let queue = [];               // 「依序全部進行」剩下的題目
 let simEeg = 'focus';
 let screenId = 0;             // 每換一次畫面加一，用來取消「還在等音訊啟動」的開始動作
 const results = new Map();    // 題目 id -> 是否通過
 const debug = {};             // 題目放一些內部數值在這裡（例如每一拍的時間），給除錯與自動測試看
+const memory = {};            // 題目之間要傳的東西（例如專注題看清楚的數字，密碼題會用）
+
+// 每一題的開始、結束、中途離開都寫進電腦端的紀錄檔（data/logs/），試玩分析用
+const logGame = (entry) => { source?.log(entry).catch?.(() => {}); };
 
 // ------------------------------------------------------------ 題目能不能玩
 function blocker(id) {
@@ -36,8 +42,10 @@ function blocker(id) {
 // ------------------------------------------------------------ 畫面切換
 function clear(mode) {
   screenId += 1;
+  if (active && activeId) logGame({ what: 'abort', id: activeId });
   active?.stop();
   active = null;
+  activeId = null;
   stage.replaceChildren();
   stage.className = mode;
 }
@@ -51,7 +59,7 @@ function showMenu() {
     const why = blocker(id);
     const done = results.get(id);
     return h('button', { class: 'talisman', type: 'button', disabled: !!why, onclick: () => start(id) },
-      h('span', { class: 'seal' }, SEAL[cfg.needs]),
+      h('span', { class: 'seal' }, cfg.seal ?? SEAL[cfg.needs]),
       h('span', { class: 'name' }, cfg.title),
       h('span', { class: 'what' }, why ?? cfg.summary),
       done === undefined ? null : h('span', { class: `stamp ${done ? 'pass' : 'fail'}` }, done ? '通過' : '未過'));
@@ -62,7 +70,7 @@ function showMenu() {
     h('h1', {}, '異變之家'),
     h('div', { class: 'cord' }, strips),
     h('div', { class: 'foot' },
-      h('p', { class: 'lede' }, '訊號互動原型。這四題不含故事，用來確認腦波與肌電能不能順利控制遊戲。'),
+      h('p', { class: 'lede' }, '訊號互動原型。這幾題不含故事，用來確認腦波與肌電能不能順利控制遊戲。'),
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary', type: 'button', disabled: !playable.length, onclick: () => { queue = [...playable]; start(queue.shift()); } }, '依序全部進行'),
         h('button', { class: 'btn', type: 'button', disabled: !canRhythm, onclick: () => start('latency') }, '校正節拍延遲'),
@@ -78,15 +86,20 @@ async function start(id) {
   if (mine !== screenId) return;        // 等的時候玩家已經按 Esc 或換了畫面
   const cfg = id === 'latency' ? LATENCY : CHALLENGES[id];
   setBackdrop(cfg.backdrop);
-  const env = { source, stage, auto: AUTO, offsetS, debug, finish: (result) => finish(id, result), setOffset };
+  const env = { source, stage, auto: AUTO, offsetS, debug, memory, finish: (result) => finish(id, result), setOffset };
+  logGame({ what: 'start', id, config: cfg });
+  activeId = id;
   active = RUNNERS[id](env, cfg);
 }
 
 function finish(id, result) {
   active?.stop();
   active = null;
+  activeId = null;
   if (result.passed) sfx.chime(); else sfx.thud();
   if (id !== 'latency') results.set(id, result.passed);
+  if (result.secret) memory.focusDigits = result.secret;
+  logGame({ what: 'end', id, passed: !!result.passed, metrics: result.metrics ?? {}, rows: result.rows });
   showResult(id, result);
 }
 
@@ -176,7 +189,7 @@ function renderKeys() {
   const keys = document.getElementById('keys');
   const items = [];
   if (sim.emg) items.push(['空白鍵', '握拳（按住）']);
-  if (sim.eeg) items.push(['F', '專注', simEeg === 'focus'], ['R', '放鬆', simEeg === 'relax'], ['B', '眨眼']);
+  if (sim.eeg) items.push(['F', '專注', simEeg === 'focus'], ['R', '放鬆', simEeg === 'relax'], ['B', '眨眼'], ['D', '連眨']);
   items.push(['Esc', '回選單']);
   keys.replaceChildren(...items.map(([k, label, on]) => h('span', { class: on ? 'key on' : 'key' }, h('kbd', {}, k), label)));
   keys.hidden = false;
@@ -199,6 +212,8 @@ function bindKeys() {
       renderKeys();
     } else if (key === 'b') {
       source.blink();
+    } else if (key === 'd') {
+      source.doubleBlink();
     }
   });
   addEventListener('keyup', (e) => {
@@ -219,7 +234,7 @@ async function boot() {
   bindKeys();
   renderKeys();
   showMenu();
-  window.game = { source, start, showMenu, results, debug, get offsetS() { return offsetS; } };   // 給除錯與自動測試用
+  window.game = { source, start, showMenu, results, debug, memory, get offsetS() { return offsetS; } };   // 給除錯與自動測試用
 }
 
 boot().catch((err) => {

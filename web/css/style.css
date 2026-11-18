@@ -181,6 +181,7 @@ kbd {
 .talisman:nth-child(2) { transform: rotate(0.9deg); }
 .talisman:nth-child(3) { transform: rotate(-0.5deg); }
 .talisman:nth-child(4) { transform: rotate(1.8deg); }
+.talisman:nth-child(5) { transform: rotate(-1.1deg); }
 .talisman:hover:not(:disabled), .talisman:focus-visible { transform: rotate(0) translateY(6px); filter: brightness(1.08); }
 .talisman:disabled { filter: grayscale(0.7) brightness(0.55); cursor: not-allowed; }
 .talisman .seal {
@@ -335,6 +336,44 @@ kbd {
   transform: scale(calc(0.8 + var(--beat) * 0.25));
 }
 .pulse[data-hit] { border-color: var(--candle); }
+
+/* 密碼：一排數字選項，游標停在哪一格就亮哪一格 */
+.clue { margin: -8px 0 0; color: var(--bone); font-size: 20px; letter-spacing: 0.06em; }
+.slots { display: flex; gap: 14px; }
+.slot {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 80px;
+  border-bottom: 2px solid var(--ash);
+  font-size: 48px;
+  font-weight: 900;
+  color: var(--candle);
+  font-variant-numeric: tabular-nums;
+}
+.slot.next { border-bottom-color: var(--candle); }
+.slots[data-state="wrong"] { animation: shake 0.4s; }
+.slots[data-state="wrong"] .slot { color: #f0a08f; }
+.slots[data-state="right"] .slot { color: var(--paper); text-shadow: 0 0 24px rgba(243, 206, 133, 0.8); }
+@keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+.options { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 920px; }
+.opt {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1px solid rgba(141, 130, 114, 0.45);
+  border-radius: 2px;
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--ash);
+  font-variant-numeric: tabular-nums;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.opt.del { font-family: var(--sans); font-size: 26px; }
+.opt.on { background: var(--paper); border-color: var(--paper); color: var(--ink); box-shadow: 0 0 28px rgba(243, 206, 133, 0.45); }
+.opt.on.locked { background: var(--candle); border-color: #fff3d0; }
+.options[data-mode="cycle"] .opt.on { transition: none; }
 
 /* ---------- 結果 ---------- */
 #stage.result { display: grid; place-items: center; }

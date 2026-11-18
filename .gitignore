@@ -4,10 +4,11 @@ __pycache__/
 .venv/
 .pytest_cache/
 
-# 本機資料（校正檔、原始訊號、特徵快取），不進版控
+# 本機資料（校正檔、原始訊號、特徵快取、遊戲紀錄），不進版控
 data/raw/
 data/processed/
 data/profiles/
+data/logs/
 *.log
 .DS_Store
 

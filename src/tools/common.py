@@ -7,7 +7,7 @@ import time
 import numpy as np
 
 from ..calibration.profile import Profile
-from ..config import COURSE_DATASET, DEFAULT_EEG_MODEL
+from ..config import COURSE_DATASET, DEFAULT_EEG_MODEL, EMG_BAUD
 from ..hub.hub import SignalHub
 from ..processing.eeg_state import LinearModel
 from ..signals.base import Source
@@ -16,6 +16,8 @@ from ..signals.clock import now
 
 def add_device_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--emg", metavar="COM埠", help="EMG 藍牙序列埠，例如 COM5")
+    ap.add_argument("--emg-baud", type=int, default=EMG_BAUD,
+                    help=f"EMG 藍牙的鮑率（預設 {EMG_BAUD}）。改了要同時改韌體的 BT_BAUD，並用 AT 指令設定 HC-05")
     ap.add_argument("--eeg", metavar="COM埠", help="BrainLink 藍牙序列埠，例如 COM6")
     ap.add_argument("--sim", action="store_true", help="沒有硬體時用模擬訊號（EMG 每 3 秒握一次；EEG 重播課程資料集）")
     ap.add_argument("--profile", help="個人校正檔的名字或路徑（data/profiles/<名字>.json）")
@@ -27,7 +29,7 @@ def build_sources(args, synth_eeg: bool = False) -> tuple[Source | None, Source 
     emg = eeg = None
     if args.emg:
         from ..signals.emg_serial import EmgSerialSource
-        emg = EmgSerialSource(args.emg)
+        emg = EmgSerialSource(args.emg, baud=getattr(args, "emg_baud", EMG_BAUD))
     if args.eeg:
         from ..signals.brainlink import BrainLinkSource
         eeg = BrainLinkSource(args.eeg)

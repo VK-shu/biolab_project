@@ -12,6 +12,8 @@ t 是事件發生的時間（秒），不是偵測到的時間。時鐘是 src.s
 """
 from __future__ import annotations
 
+import json
+import math
 from dataclasses import dataclass, field, asdict
 
 
@@ -23,3 +25,24 @@ class Event:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def clean_for_json(obj):
+    """整理成任何 JSON 讀取器都讀得懂的內容：numpy 數值轉成一般數字，NaN / 無限大轉成 null。
+
+    Python 的 json 會把 NaN 原樣寫出去，但瀏覽器的 JSON.parse 不接受，整則訊息會壞掉。
+    """
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: clean_for_json(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [clean_for_json(v) for v in obj]
+    if hasattr(obj, "item"):
+        return clean_for_json(obj.item())
+    return obj
+
+
+def to_json(obj) -> str:
+    """給瀏覽器與紀錄檔用的 JSON（一行，不含 NaN）。"""
+    return json.dumps(clean_for_json(obj), ensure_ascii=False, default=str, allow_nan=False)

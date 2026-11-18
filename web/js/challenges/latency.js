@@ -54,6 +54,7 @@ export function run(env, cfg) {
             ['對到的拍數', `${r.n} / ${cfg.beats}`]]
           : [['對到的拍數', `${r.n} / ${cfg.beats}（至少要 ${cfg.minMatched}）`]],
         note: ok ? `之後的節拍題會先扣掉 ${ms(r.offsetS)} 再判定。` : '對到的拍數太少，沒有更新。請確認握拳有被偵測到（看上方的握力條），再量一次。',
+        metrics: { offsetS: r.offsetS, jitterS: r.jitterS, matched: r.n, beats: cfg.beats, onsets: onsets.length, adopted: ok },
       });
     }
   });

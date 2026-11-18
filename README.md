@@ -2,7 +2,7 @@
 
 以 EEG（BrainLink）與 EMG（自製電路）控制的單人密室逃脫遊戲。
 遊戲畫面是網頁（在電腦的瀏覽器裡玩），所有訊號都回到電腦用 Python 處理。
-目前進度與待辦見 `docs/今日進度報告1114.md`。
+目前進度與待辦見 `docs/今日進度報告1114.md` 與 `docs/今日進度報告1117.md`。接硬體時照 `docs/硬體測試清單1118.md` 一步一步做。
 
 ## 資料流
 
@@ -36,11 +36,14 @@ python -m src.hub.web --emg COM5 --eeg COM6 --profile 名字    # 實機（先�
 
 瀏覽器會自動打開 `http://127.0.0.1:8765/`。結束時在終端機按 Ctrl+C。
 
-模擬時的按鍵：空白鍵＝握拳（按住），F＝專注，R＝放鬆，B＝眨眼，Esc＝回選單。
+模擬時的按鍵：空白鍵＝握拳（按住），F＝專注，R＝放鬆，B＝眨眼，D＝連眨，Esc＝回選單。密碼題裡按 M 切換輸入方式（眨眼、連眨、輪播）。
 網址後面加 `?auto` 會自己作答（用來看流程）；加 `?local` 則完全不經過 Python，只在瀏覽器裡模擬。
 
 換背景：把圖片或影片放進 `assets/images/`，在 `web/js/config.js` 對應題目的 `backdrop` 填 `'/assets/images/檔名.jpg'`，
 重新整理網頁就會看到。題目的秒數、門檻、節拍數也都在這個檔案裡。
+
+每次執行都會把事件、狀態與每一題的結果寫到 `data/logs/`（加 `--no-log` 關掉），
+用 `python -m src.tools.log_summary data/logs/<檔名>.jsonl` 看每一題玩了幾次、過了幾次、花多久。
 
 ## 常用指令
 
@@ -50,9 +53,13 @@ python -m src.hub.web --emg COM5 --eeg COM6 --profile 名字    # 實機（先�
 | 網頁版遊戲（實機） | `python -m src.hub.web --emg COM5 --eeg COM6 --profile 名字` |
 | 沒有硬體，在終端機看整條流程 | `python -m src.tools.monitor --sim` |
 | 找 COM 埠 | `python -m src.tools.list_ports` |
+| 硬體健檢（取樣率、掉包、訊號品質，結果存檔） | `python -m src.tools.bringup --emg COM5 --eeg COM6` |
+| 解析器讀不到資料時，存下原始位元組 | `python -m src.tools.serial_dump --port COM6 --baud 57600` |
 | 看 EMG 即時訊號 | `python -m src.tools.monitor --emg COM5` |
 | 看 EMG + EEG | `python -m src.tools.monitor --emg COM5 --eeg COM6 --profile 名字` |
-| 開局校正（存成個人校正檔） | `python -m src.calibration.run --name 名字 --emg COM5 --eeg COM6` |
+| 開局校正（存成個人校正檔，含 30 秒睜眼放空檢查） | `python -m src.calibration.run --name 名字 --emg COM5 --eeg COM6` |
+| 眨眼實驗（決定用單眨、連眨或輪播，以及閾值） | `python -m src.tools.blink_study --eeg COM6 --subject p01` |
+| 遊戲紀錄摘要（可輸出 CSV） | `python -m src.tools.log_summary data/logs/*.jsonl --csv playtest.csv` |
 | 三種題目的文字版原型 | `python -m src.game.prototype --sim` |
 | 錄一段原始訊號 | `python -m src.tools.record_raw --emg COM5 --seconds 30 --tag rest` |
 | 蒐集 EEG 訓練資料 | `python -m src.tools.record_eeg --eeg COM6 --subject p01` |
@@ -61,7 +68,7 @@ python -m src.hub.web --emg COM5 --eeg COM6 --profile 名字    # 實機（先�
 | 把結果用 UDP 送給其他遊戲引擎（目前用不到） | `python -m src.hub.server --emg COM5 --eeg COM6 --profile 名字` |
 | 網頁版判定邏輯的測試（需要 Node.js，可不跑） | `node --test web/tests/mechanics.test.mjs` |
 
-每支 Python 程式都可以加 `-h` 看說明。
+每支 Python 程式都可以加 `-h` 看說明。EMG 藍牙改過鮑率時，所有指令加 `--emg-baud 38400`（步驟見硬體測試清單的「鮑率備案」）。
 
 ## 在網頁裡使用訊號
 
@@ -95,11 +102,15 @@ source.state.p_focus;        // 最新的放鬆 / 專注值
 | src/tests | 測試 |
 | firmware/emg_stream | Arduino：EMG 串流（封包格式同 lab2） |
 | firmware/bt_latency_test | Arduino：藍牙延遲測試（回音） |
+| firmware/hc05_at | Arduino：HC-05 AT 指令轉接（改鮑率用） |
 | hardware/ | 電路圖、照片、零件清單 |
 | models/ | EEG 模型（eeg_lda.json）與評估報告 |
-| data/ | raw：原始資料；processed：特徵快取；profiles：個人校正檔（都不進版控） |
+| data/ | raw：原始資料；processed：特徵快取；profiles：個人校正檔；logs：遊戲紀錄（都不進版控） |
 | experiments/ | 四項實驗的流程、紀錄、結果 |
 | docs/ | 提案、進度報告、期末報告、筆記、設計決定 |
 | story/ | 故事與題目設計（`story.md`） |
 | reference/ | 實驗二、三的程式（唯讀參考） |
 | bci_dataset_115-1_anon/ | 課程提供的 EEG 資料集（21 位受試者） |
+
+`story/`、`reference/` 與 `bci_dataset_115-1_anon/` 的內容不進版控（故事先不公開、參考程式含廠商工具與課程資料），
+clone 下來是空的或不存在，請從組內雲端複製到專案根目錄。沒有資料集時 `train_eeg` 不能跑，`--sim` 的 EEG 會改用合成腦波。

@@ -12,7 +12,7 @@ from ..config import EEG_FS, EMG_FS
 from ..processing.blink import BlinkDetector, blink_filter
 from ..processing.eeg_features import sliding_windows, window_features
 from ..processing.eeg_state import LinearModel, fit_lda
-from ..processing.emg import envelope_offline
+from ..processing.emg import ClenchDetector, envelope_offline
 
 
 # ---------------------------------------------------------------- EMG
@@ -38,6 +38,53 @@ def calibrate_emg(rest_raw: np.ndarray, mvc_raw: np.ndarray, fs: float = EMG_FS)
         warnings.append("握拳時訊號碰到 ADC 上下限（飽和），請降低電路增益")
     return {"baseline": baseline, "mvc": mvc, "noise": noise, "snr": float(snr),
             "on_thr": on_thr, "off_thr": off_thr, "warnings": warnings}
+
+
+# 監看每 0.2 秒印一行。短於兩行的用力當成抖動，不算一次發力。
+EMG_MIN_HOLD_S = 0.4
+
+
+def check_emg_rest(rest_raw: np.ndarray, cal: dict, fs: float = EMG_FS,
+                   min_hold_s: float = EMG_MIN_HOLD_S) -> dict:
+    """用已經算好的閾值回放一段「沒有用力」的錄音，看放鬆時會不會被判成握拳。
+
+    持續短於 min_hold_s 的越線算抖動，不計入；達到 min_hold_s 才算誤判。
+    """
+    skip = int(0.5 * fs)
+    env = envelope_offline(rest_raw, fs)[skip:]
+    if len(env) < fs:
+        raise ValueError("放鬆檢查的錄音太短，至少要 1.5 秒")
+    span = max(float(cal["mvc"]) - float(cal["baseline"]), 1e-9)
+    level = (env - float(cal["baseline"])) / span
+    det = ClenchDetector(float(cal["baseline"]), float(cal["mvc"]),
+                         float(cal["on_thr"]), float(cal["off_thr"]))
+    events = det.process(0.0, env, fs)
+    end_t = (len(env) - 1) / fs
+    durations: list[float] = []
+    onset: float | None = None
+    for ev in events:
+        if ev.type == "emg_on":
+            onset = ev.t
+        elif ev.type == "emg_off" and onset is not None:
+            durations.append(float(ev.data["duration"]))
+            onset = None
+    if onset is not None:
+        durations.append(end_t - onset)
+    jitter = [d for d in durations if d < min_hold_s]
+    false_grips = [d for d in durations if d >= min_hold_s]
+    return {
+        "seconds": float(len(env) / fs),
+        "level_median": float(np.median(level)),
+        "level_p95": float(np.percentile(level, 95)),
+        "level_max": float(np.max(level)),
+        "on_envelope": float(cal["baseline"]) + float(cal["on_thr"]) * span,
+        "off_envelope": float(cal["baseline"]) + float(cal["off_thr"]) * span,
+        "crossings": len(durations),
+        "jitter": len(jitter),
+        "false_grips": len(false_grips),
+        "longest_s": float(max(durations) if durations else 0.0),
+        "min_hold_s": float(min_hold_s),
+    }
 
 
 # ---------------------------------------------------------------- 眨眼
@@ -134,6 +181,35 @@ def calibrate_eeg(relax_raw: np.ndarray, focus_raw: np.ndarray, population_model
             "model": model.to_dict(), "chosen": chosen,
             "population_acc": pop_acc, "personal_acc": personal_acc, "estimated_acc": float(acc),
             "win_s": win_s, "step_s": step_s, "warnings": warnings}
+
+
+def check_eeg_states(segments: dict[str, np.ndarray], eeg_cal: dict, fs: float = EEG_FS,
+                     threshold: float = 0.6) -> dict:
+    """用校正好的模型，看每一段錄音的 p_focus 分布。主要用來檢查「睜眼放空」（idle）。
+
+    實驗三與課程資料集的「專注」都是張眼注視，「放鬆」是閉眼，模型學到的有一部分是張眼 / 閉眼。
+    如果玩家只是張著眼放空，p_focus 也一樣高，專注題就等於只要睜眼就會過。
+    segments：名稱 -> 原始腦波，例如 {"relax": ..., "focus": ..., "idle": ...}。
+    relax 與 focus 通常就是校正用的那兩段（模型看過），結果偏樂觀；idle 沒有用來訓練。
+    """
+    model = LinearModel.from_dict(eeg_cal["model"])
+    mean = np.asarray(eeg_cal["norm_mean"], float)
+    std = np.asarray(eeg_cal["norm_std"], float)
+    win_s, step_s = eeg_cal.get("win_s", 4.0), eeg_cal.get("step_s", 0.5)
+    out: dict = {"threshold": threshold}
+    for name, raw in segments.items():
+        if raw is None or len(raw) < int((win_s + step_s) * fs):
+            continue
+        p = model.p_focus((eeg_window_features(raw, fs, win_s, step_s) - mean) / std)
+        out[name] = {"mean": float(np.mean(p)), "frac_focus": float(np.mean(p >= threshold)),
+                     "frac_relax": float(np.mean(p <= 1 - threshold)), "windows": int(len(p))}
+    warnings = []
+    idle, focus = out.get("idle"), out.get("focus")
+    if idle and focus and idle["frac_focus"] >= max(0.5, 0.8 * focus["frac_focus"]):
+        warnings.append(f"睜眼放空時也有 {idle['frac_focus']:.0%} 的視窗被判成專注（專注時 {focus['frac_focus']:.0%}），"
+                        "專注題只要睜眼就很容易過。可以考慮提高專注題的門檻，或改成和個人基線比較")
+    out["warnings"] = warnings
+    return out
 
 
 # ---------------------------------------------------------------- 延遲

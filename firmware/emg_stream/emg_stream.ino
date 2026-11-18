@@ -1,8 +1,9 @@
 // EMG 串流：Arduino UNO 讀 A0，用 HC-05 藍牙把原始 ADC 數值送到電腦。
 // 封包格式與 lab2 完全相同，電腦端由 src/signals/emg_serial.py 解析：
 //     0xAA, ADC 高位元組, ADC 低位元組        （250 Hz，每筆 3 位元組）
-// 9600 baud 每秒最多約 960 位元組，250 Hz x 3 = 750 位元組，還有餘裕；
-// 取樣率不要再往上調，否則要先把 HC-05 的鮑率改高。
+// 9600 baud 每秒最多約 960 位元組，250 Hz x 3 = 750 位元組，用掉約 78%；
+// 取樣率不要再往上調。如果實測掉包嚴重（monitor 的「丟=」一直增加），把 BT_BAUD 改成 38400，
+// 並用 AT 指令把 HC-05 也設成 38400（步驟見 docs/硬體測試清單1118.md），電腦端加 --emg-baud 38400。
 //
 // 接線（同 lab2）：HC-05 TXD -> D2，HC-05 RXD -> D3（經分壓），EMG 電路輸出 -> A0。
 // 把 USE_USB 改成 1，可以改走 USB 線輸出（藍牙有問題時用來除錯，電腦端程式不用改）。
@@ -10,6 +11,7 @@
 #include <SoftwareSerial.h>
 
 #define USE_USB 0
+#define BT_BAUD 9600      // 要和 HC-05 的設定、電腦端的 --emg-baud 一致
 
 SoftwareSerial BTSerial(2, 3);   // RX, TX
 
@@ -22,7 +24,7 @@ void setup() {
 #if USE_USB
   Serial.begin(9600);
 #else
-  BTSerial.begin(9600);
+  BTSerial.begin(BT_BAUD);
 #endif
   nextSampleTime = micros();
 }

@@ -5,10 +5,12 @@
 
 #include <SoftwareSerial.h>
 
+#define BT_BAUD 9600      // 要和 emg_stream 的 BT_BAUD 相同，電腦端用 --baud 指定
+
 SoftwareSerial BTSerial(2, 3);   // RX, TX
 
 void setup() {
-  BTSerial.begin(9600);
+  BTSerial.begin(BT_BAUD);
 }
 
 void loop() {

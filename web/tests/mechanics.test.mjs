@@ -72,3 +72,62 @@ test('對時：取最近幾秒內最小的時鐘差', () => {
   c.push(110.0, 260.04);                              // 舊的樣本超過 5 秒被丟掉
   close(c.offset, 150.04, 1e-6);
 });
+
+test('密碼游標：眨眼移動、握拳確認、確認後鎖定', async () => {
+  const { OptionPicker } = await import('../js/mechanics.js');
+  const p = new OptionPicker(11, { mode: 'step', guardS: 0.25, lockS: 0.6, t0: 0 });
+  p.move(1.0);
+  p.move(2.0);
+  assert.equal(p.indexAt(2.5), 2);
+  // 晚到的眨眼（發生在握拳前 0.1 秒）不算：握拳時臉部用力常常連帶眨眼
+  p.move(2.9);
+  assert.equal(p.confirm(3.0), 2);
+  assert.equal(p.ignored, 1);
+  // 鎖定期間的眨眼不算；鎖定期間再握一次也不算
+  assert.equal(p.move(3.3), false);
+  assert.equal(p.confirm(3.4), null);
+  assert.equal(p.locked(3.5), true);
+  // 鎖定結束後從選到的位置繼續
+  p.move(4.0);
+  assert.equal(p.indexAt(4.1), 3);
+  // 握拳之後才收到、但發生在確認之前的眨眼：也不算（已經確認過了）
+  assert.equal(p.confirm(5.0), 3);
+  assert.equal(p.move(4.9), false);
+  // 繞一圈回到 0
+  for (let i = 0; i < 8; i++) p.move(6 + i * 0.5);
+  assert.equal(p.indexAt(20), 0);
+  assert.equal(p.accepted, 11);
+});
+
+test('密碼游標：自動輪播與反應時間', async () => {
+  const { OptionPicker } = await import('../js/mechanics.js');
+  const p = new OptionPicker(11, { mode: 'cycle', cycleS: 1.0, guardS: 0.25, lockS: 0.6, t0: 10 });
+  assert.equal(p.indexAt(10.5), 0);
+  assert.equal(p.indexAt(13.2), 3);
+  assert.equal(p.move(13.3), false);              // 輪播時眨眼不會移動
+  // 剛跳到 3 之後 0.1 秒就握拳：算成 2（玩家其實是想選 2）
+  assert.equal(p.confirm(13.1), 2);
+  assert.equal(p.indexAt(13.6), 2);                // 鎖定期間停在選到的選項
+  assert.equal(p.indexAt(13.7 + 0.5), 2);
+  assert.equal(p.indexAt(13.7 + 1.05), 3);         // 鎖定結束（13.7）後再過一格
+  // 切換成眨眼移動：游標留在原地
+  p.setMode('step', 15.0);
+  assert.equal(p.indexAt(15.0), 3);
+  p.move(15.5);
+  assert.equal(p.indexAt(16), 4);
+  assert.throws(() => new OptionPicker(3, { mode: 'telepathy' }));
+});
+
+test('EEG 題依校正準確度放寬', async () => {
+  const { adaptState } = await import('../js/mechanics.js');
+  const table = [{ below: 0.75, needScale: 0.8, decayScale: 0.7, label: '稍微放寬' },
+    { below: 0.65, needScale: 0.6, decayScale: 0.4, label: '放寬很多' }];
+  const cfg = { needS: 5, decay: 0.5 };
+  assert.deepEqual(adaptState(cfg, null, table), { needS: 5, decay: 0.5, label: null });
+  assert.deepEqual(adaptState(cfg, 0.9, table), { needS: 5, decay: 0.5, label: null });
+  const mid = adaptState(cfg, 0.7, table);
+  close(mid.needS, 4);
+  close(mid.decay, 0.35);
+  assert.equal(mid.label, '稍微放寬');
+  assert.equal(adaptState(cfg, 0.6, table).label, '放寬很多');
+});

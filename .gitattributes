@@ -1,0 +1,43 @@
+# 換行統一。repo 裡一律存 LF，checkout 時依各自電腦的設定轉換（Git for Windows 預設會轉成 CRLF）
+# 第一次加入這個檔時要跑一次 git add --renormalize . 再 commit，舊的 CRLF 檔案才會轉成 LF
+* text=auto
+
+# 一定要 LF，不然在 Linux / Mac 上跑不起來
+*.sh text eol=lf
+
+# Windows 批次檔維持 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二進位檔，不轉換換行，diff 也不顯示內容
+# BIOPAC 與 MATLAB 資料
+*.acq binary
+*.mat binary
+# numpy 與模型檔
+*.npy binary
+*.npz binary
+*.pkl binary
+# serial_dump 存的原始位元組
+*.bin binary
+# 文件與圖片
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+# 遊戲素材（assets/ 的音效與字型）
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+# 壓縮檔
+*.zip binary
+*.7z binary

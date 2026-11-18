@@ -19,6 +19,8 @@ export function run(env, cfg) {
   const t0 = nowS();
   const tEnd = t0 + cfg.timeoutS;
   let longest = 0;
+  let tries = 0;                    // 握了幾次（中途鬆開又重握也算一次）
+  let wasHolding = false;
   let autoTimer = env.auto ? setTimeout(() => env.source.clenchOn(), 1000) : null;
 
   const stopLoop = everyFrame(() => {
@@ -26,6 +28,8 @@ export function run(env, cfg) {
     const hold = s.emg_active ? s.emg_hold_s : 0;
     const p = timer.progress(hold);
     longest = Math.max(longest, hold);
+    if (hold > 0 && !wasHolding) tries += 1;
+    wasHolding = hold > 0;
     fill.style.strokeDashoffset = String(1 - p);
     lamp.style.setProperty('--glow', p.toFixed(3));
     status.textContent = hold > 0 ? `握住了 ${hold.toFixed(1)} 秒` : (longest > 0 ? '鬆開了，重新握緊' : '還沒握拳');
@@ -37,6 +41,7 @@ export function run(env, cfg) {
         rows: [['最長一次握住', `${Math.min(longest, cfg.needS).toFixed(1)} 秒（需要 ${cfg.needS} 秒）`],
           ['花的時間', `${(nowS() - t0).toFixed(1)} 秒`]],
         note: passed ? null : `${cfg.timeoutS} 秒內沒有連續握滿 ${cfg.needS} 秒。`,
+        metrics: { elapsedS: nowS() - t0, longestS: longest, needS: cfg.needS, tries },
       });
     }
   });
