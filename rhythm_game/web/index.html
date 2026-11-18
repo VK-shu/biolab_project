@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>夜禱</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <p class="eyebrow">音樂盒</p>
+    <h1>夜禱</h1>
+    <p id="status" class="status">連線中</p>
+  </header>
+  <main>
+    <section id="menu">
+      <p>圓點是單拍，碰到圈時出力一下，稍晚仍算打中。長條要抓住並持續出力。連打都落在音效或重音上。完全沒對到拍才會倒扣，淨分要到 85% 才過關。請用有線耳機或喇叭。</p>
+      <p id="hint" class="hint"></p>
+      <button id="start" type="button">開始</button>
+    </section>
+    <section id="play" hidden>
+      <div id="lane" class="lane"><span id="zone" class="zone"></span></div>
+      <p id="live" class="live">準備</p>
+    </section>
+    <section id="result" hidden>
+      <h2 id="verdict"></h2>
+      <p id="score"></p>
+      <button id="again" type="button">再一次</button>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
