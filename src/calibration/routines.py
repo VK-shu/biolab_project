@@ -12,7 +12,7 @@ from ..config import EEG_FS, EMG_FS
 from ..processing.blink import BlinkDetector, blink_filter
 from ..processing.eeg_features import sliding_windows, window_features
 from ..processing.eeg_state import LinearModel, fit_lda
-from ..processing.emg import envelope_offline
+from ..processing.emg import ClenchDetector, envelope_offline
 
 
 # ---------------------------------------------------------------- EMG
@@ -38,6 +38,53 @@ def calibrate_emg(rest_raw: np.ndarray, mvc_raw: np.ndarray, fs: float = EMG_FS)
         warnings.append("握拳時訊號碰到 ADC 上下限（飽和），請降低電路增益")
     return {"baseline": baseline, "mvc": mvc, "noise": noise, "snr": float(snr),
             "on_thr": on_thr, "off_thr": off_thr, "warnings": warnings}
+
+
+# 監看每 0.2 秒印一行。短於兩行的用力當成抖動，不算一次發力。
+EMG_MIN_HOLD_S = 0.4
+
+
+def check_emg_rest(rest_raw: np.ndarray, cal: dict, fs: float = EMG_FS,
+                   min_hold_s: float = EMG_MIN_HOLD_S) -> dict:
+    """用已經算好的閾值回放一段「沒有用力」的錄音，看放鬆時會不會被判成握拳。
+
+    持續短於 min_hold_s 的越線算抖動，不計入；達到 min_hold_s 才算誤判。
+    """
+    skip = int(0.5 * fs)
+    env = envelope_offline(rest_raw, fs)[skip:]
+    if len(env) < fs:
+        raise ValueError("放鬆檢查的錄音太短，至少要 1.5 秒")
+    span = max(float(cal["mvc"]) - float(cal["baseline"]), 1e-9)
+    level = (env - float(cal["baseline"])) / span
+    det = ClenchDetector(float(cal["baseline"]), float(cal["mvc"]),
+                         float(cal["on_thr"]), float(cal["off_thr"]))
+    events = det.process(0.0, env, fs)
+    end_t = (len(env) - 1) / fs
+    durations: list[float] = []
+    onset: float | None = None
+    for ev in events:
+        if ev.type == "emg_on":
+            onset = ev.t
+        elif ev.type == "emg_off" and onset is not None:
+            durations.append(float(ev.data["duration"]))
+            onset = None
+    if onset is not None:
+        durations.append(end_t - onset)
+    jitter = [d for d in durations if d < min_hold_s]
+    false_grips = [d for d in durations if d >= min_hold_s]
+    return {
+        "seconds": float(len(env) / fs),
+        "level_median": float(np.median(level)),
+        "level_p95": float(np.percentile(level, 95)),
+        "level_max": float(np.max(level)),
+        "on_envelope": float(cal["baseline"]) + float(cal["on_thr"]) * span,
+        "off_envelope": float(cal["baseline"]) + float(cal["off_thr"]) * span,
+        "crossings": len(durations),
+        "jitter": len(jitter),
+        "false_grips": len(false_grips),
+        "longest_s": float(max(durations) if durations else 0.0),
+        "min_hold_s": float(min_hold_s),
+    }
 
 
 # ---------------------------------------------------------------- 眨眼

@@ -1,6 +1,6 @@
 import numpy as np
 
-from src.calibration.routines import calibrate_emg, estimate_latency_offset
+from src.calibration.routines import EMG_MIN_HOLD_S, calibrate_emg, check_emg_rest, estimate_latency_offset
 from src.processing.emg import ClenchDetector, EmgEnvelope
 from src.signals.sim import synth_emg
 
@@ -46,6 +46,28 @@ def test_no_false_trigger_at_rest():
     x = make(np.zeros(int(60 * FS)), 9)
     det = ClenchDetector(cal["baseline"], cal["mvc"], cal["on_thr"], cal["off_thr"])
     assert det.process(0.0, EmgEnvelope(FS).process(x), FS) == []
+
+
+def test_rest_check_ignores_short_jitter():
+    rest = make(np.zeros(int(6 * FS)), 1)
+    mvc = make(np.ones(int(5 * FS)), 2)
+    cal = calibrate_emg(rest, mvc, FS)
+    quiet = check_emg_rest(make(np.zeros(int(8 * FS)), 4), cal, FS)
+    assert quiet["false_grips"] == 0 and quiet["jitter"] == 0
+    assert quiet["level_max"] < cal["on_thr"]
+
+    n = int(8 * FS)
+    twitch = np.zeros(n)
+    twitch[int(3 * FS):int(3.08 * FS)] = 1.0
+    short = check_emg_rest(make(twitch, 5), cal, FS)
+    assert short["jitter"] == 1 and short["false_grips"] == 0
+    assert short["longest_s"] < EMG_MIN_HOLD_S
+
+    held = np.zeros(n)
+    held[int(2 * FS):int(3.2 * FS)] = 1.0
+    false_grip = check_emg_rest(make(held, 6), cal, FS)
+    assert false_grip["false_grips"] >= 1
+    assert false_grip["min_hold_s"] == EMG_MIN_HOLD_S
 
 
 def test_calibration_warns_when_no_difference():
