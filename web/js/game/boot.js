@@ -1,7 +1,8 @@
 // 正式遊戲的入口。訊號測試在 lab.html，不跟這份選單混在一起。
 
+import { connect } from '../signal.js';
 import { clearSave, loadSave, writeSave } from './save.js';
-import { mountRoom } from './room.js';
+import { mountRoom, roomTitle } from './room.js';
 
 const app = document.getElementById("app");
 const STEPS = [
@@ -14,6 +15,7 @@ const STEPS = [
 ];
 
 let info = null;
+let source = null;
 let room = null;
 
 async function cmd(body) {
@@ -54,48 +56,40 @@ function showMenu() {
   lab.href = "lab.html";
   panel.append(start, cont, cal, lab);
   panel.append(el("p", "menu-note", save
-    ? `上次玩到入口，存於 ${save.savedAt.slice(0, 16).replace("T", " ")}`
-    : "房間的陳設與線索會等故事確定後再放進來。人物與色調跟現在這間暗房同一套。"));
+    ? `上次玩到${roomTitle(save.roomId)}，存於 ${save.savedAt.slice(0, 16).replace("T", " ")}`
+    : "臥室伸手不見五指。先讓那行字浮出來。"));
   root.append(title, panel);
   app.replaceChildren(root);
   start.addEventListener("click", () => {
     if (save && !confirm("開始新的一局會蓋過目前的存檔。")) return;
     clearSave();
     const player = save?.player || "p01";
-    enterRoom(writeSave({ player, roomId: "entrance", x: 0, z: 0.8, yaw: Math.PI, pitch: 0.22, flags: {}, clues: [] }));
+    enterRoom(writeSave({ player, roomId: "bedroom", x: 0, z: 0.35, yaw: Math.PI, pitch: 0.16, flags: {}, clues: [] }));
   });
   cont.addEventListener("click", () => enterRoom(loadSave()));
-  cal.addEventListener("click", () => showCalibrate(save?.player || info?.profile || "p01"));
+  const named = info?.profile && !String(info.profile).startsWith("_") ? info.profile : "p01";
+  cal.addEventListener("click", () => showCalibrate(save?.player || named));
 }
 
 function enterRoom(save) {
   room?.stop();
+  room = null;
+  if (save.roomId === "ending") {
+    showEnding(save);
+    return;
+  }
   app.replaceChildren();
   app.classList.add("in-room");
   room = mountRoom(app, save, {
-    onPause(latest) {
+    source,
+    onLeave() {
       room?.stop();
       room = null;
       app.classList.remove("in-room");
-      showPause(latest);
+      showMenu();
     },
+    onEnter(latest) { enterRoom(latest); },
   });
-}
-
-function showPause(save) {
-  const root = el("section", "title-screen");
-  const panel = el("div", "menu-panel");
-  panel.append(el("h2", null, "暫停"));
-  panel.append(el("p", "menu-note", "位置已經記下。"));
-  const back = el("button", "btn primary", "回到房間");
-  back.type = "button";
-  const menu = el("button", "btn", "主選單");
-  menu.type = "button";
-  panel.append(back, menu);
-  root.append(panel);
-  app.replaceChildren(root);
-  back.addEventListener("click", () => enterRoom(save));
-  menu.addEventListener("click", showMenu);
 }
 
 function showCalibrate(playerName) {
@@ -119,54 +113,127 @@ function showCalibrate(playerName) {
     const named = info.profile && !String(info.profile).startsWith("_");
     status.textContent = named ? `目前已載入 ${info.profile}。再做一次會更新同一份。` : "做完會存成個人校正檔，之後關卡直接沿用。";
   }
-  steps.forEach((step) => list.append(el("li", null, `${step.title}　${step.seconds} 秒`)));
+  const rows = steps.map((step) => {
+    const li = el("li");
+    li.append(el("span", "mark"), el("span", null, `${step.title}　${step.seconds} 秒`));
+    list.append(li);
+    return li;
+  });
   const go = el("button", "btn primary", "開始校正");
   go.type = "button";
   go.disabled = !info || !steps.length;
   const back = el("button", "btn", "回選單");
   back.type = "button";
-  const live = el("p", "cal-live", "");
+  const live = el("p", "cal-live", "準備好再按空白鍵，才會開始錄。");
   panel.append(status, list, live, go, back);
   root.append(panel);
   app.replaceChildren(root);
-  back.addEventListener("click", showMenu);
-  go.addEventListener("click", () => runCalibration(name.value.trim() || "p01", steps, live, go, back));
+
+  let armed = false;
+  let recording = false;
+  let index = 0;
+  let gone = false;
+
+  function paintSteps() {
+    rows.forEach((li, i) => {
+      li.classList.toggle("done", i < index);
+      li.classList.toggle("now", armed && i === index);
+    });
+  }
+
+  function onSpace(e) {
+    if (!armed || recording || gone || e.code !== "Space" || e.repeat) return;
+    if (e.target === name) return;
+    e.preventDefault();
+    recordStep();
+  }
+
+  async function recordStep() {
+    const step = steps[index];
+    if (!step) return;
+    recording = true;
+    back.disabled = true;
+    const started = performance.now();
+    live.textContent = `${step.title}　${step.text}`;
+    const pending = cmd({ cmd: "cal_record", part: step.part, seconds: step.seconds, grip: !!step.grip });
+    const timer = setInterval(() => {
+      const left = Math.max(0, step.seconds - (performance.now() - started) / 1000);
+      live.textContent = `${step.title}　剩下 ${left.toFixed(0)} 秒。${step.text}`;
+    }, 200);
+    try {
+      await pending;
+      clearInterval(timer);
+      index += 1;
+      paintSteps();
+      if (index >= steps.length) {
+        const done = await cmd({ cmd: "cal_finish" });
+        writeSave({ player: name.value.trim() || "p01" });
+        live.textContent = done.warnings?.length ? done.warnings.join(" ") : "校正已存好，可以開始遊戲。";
+        armed = false;
+        removeEventListener("keydown", onSpace);
+      } else {
+        const next = steps[index];
+        live.textContent = `這段完成。下一項是${next.title}。準備好按空白鍵。`;
+      }
+    } catch (err) {
+      clearInterval(timer);
+      live.textContent = `${err.message}　再按空白鍵重錄這一項。`;
+    }
+    recording = false;
+    back.disabled = false;
+  }
+
+  back.addEventListener("click", () => {
+    gone = true;
+    removeEventListener("keydown", onSpace);
+    showMenu();
+  });
+  go.addEventListener("click", async () => {
+    if (armed || recording) return;
+    go.disabled = true;
+    name.disabled = true;
+    try {
+      await cmd({ cmd: "cal_begin", name: name.value.trim() || "p01" });
+    } catch (err) {
+      live.textContent = err.message;
+      go.disabled = false;
+      name.disabled = false;
+      return;
+    }
+    armed = true;
+    go.hidden = true;
+    paintSteps();
+    const first = steps[0];
+    live.textContent = `${first.title}：${first.text}　按空白鍵開始`;
+    addEventListener("keydown", onSpace);
+  });
 }
 
-async function runCalibration(player, steps, live, go, back) {
-  go.disabled = true;
-  back.disabled = true;
-  try {
-    await cmd({ cmd: "cal_begin", name: player });
-    for (const step of steps) {
-      live.textContent = `${step.title}：${step.text}`;
-      const started = performance.now();
-      const pending = cmd({ cmd: "cal_record", part: step.part, seconds: step.seconds, grip: !!step.grip });
-      await new Promise((resolve, reject) => {
-        const timer = setInterval(() => {
-          const left = Math.max(0, step.seconds - (performance.now() - started) / 1000);
-          live.textContent = `${step.title}　剩下 ${left.toFixed(0)} 秒。${step.text}`;
-          if (left <= 0) clearInterval(timer);
-        }, 200);
-        pending.then((result) => { clearInterval(timer); resolve(result); }, (err) => { clearInterval(timer); reject(err); });
-      });
-    }
-    const done = await cmd({ cmd: "cal_finish" });
-    writeSave({ player });
-    live.textContent = done.warnings?.length ? done.warnings.join(" ") : "校正已存好，可以開始遊戲。";
-  } catch (err) {
-    live.textContent = err.message;
-  }
-  go.disabled = false;
-  back.disabled = false;
-  go.textContent = "再做一次";
+function showEnding(save) {
+  app.classList.remove("in-room");
+  const root = el("section", "title-screen ending");
+  const panel = el("div", "menu-panel");
+  panel.append(el("p", "eyebrow", "3:33"));
+  panel.append(el("h2", null, "門又鎖上了"));
+  panel.append(el("p", "menu-note", "你走出這間房子。回頭時，屋裡還有祈禱聲，門自己鎖上。父母還在不在裡面，現在還不知道。"));
+  const again = el("button", "btn primary", "再走一次");
+  again.type = "button";
+  const menu = el("button", "btn", "主選單");
+  menu.type = "button";
+  panel.append(again, menu);
+  root.append(panel);
+  app.replaceChildren(root);
+  again.addEventListener("click", () => {
+    enterRoom(writeSave({ player: save.player, roomId: "bedroom", x: 0, z: 0.35, yaw: Math.PI, pitch: 0.16, flags: {}, clues: [] }));
+  });
+  menu.addEventListener("click", showMenu);
 }
 
 async function boot() {
   try {
-    const r = await fetch("/info");
-    if (r.ok) info = await r.json();
-  } catch { /* 沒有電腦端也能看選單、在房間裡走 */ }
+    source = await connect();
+    info = source.info;
+  } catch { /* 沒有電腦端也能看選單；房間裡改用鍵盤模擬 */ }
   showMenu();
 }
 

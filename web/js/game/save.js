@@ -7,11 +7,11 @@ export const EMPTY = {
   version: 1,
   savedAt: null,
   player: "p01",
-  roomId: "entrance",
+  roomId: "bedroom",
   x: 0,
-  z: 0.8,
+  z: 0.35,
   yaw: Math.PI,
-  pitch: 0.22,
+  pitch: 0.16,
   flags: {},
   clues: [],
 };
@@ -22,6 +22,7 @@ export function loadSave() {
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (!data || data.version !== 1) return null;
+    if (data.roomId === "entrance") data.roomId = "bedroom";
     return { ...EMPTY, ...data, flags: data.flags || {}, clues: data.clues || [] };
   } catch {
     return null;
