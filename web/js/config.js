@@ -38,16 +38,18 @@ export const CHALLENGES = {
     timeoutS: 60,
   },
   rhythm: {
-    title: '節拍',
+    title: '音樂盒',
     needs: 'emg',
-    summary: '跟著鼓聲握拳八下',
+    summary: '跟著音樂盒的音效出力',
     backdrop: null,
-    beats: 8,              // 幾拍
-    intervalS: 1.0,        // 每拍間隔
-    windowS: 0.15,         // 容許誤差（正負）
-    goodS: 0.06,           // 誤差在這以內顯示「良」，其餘顯示「可」
-    passAccuracy: 0.8,     // 命中率多少算通過
-    travelS: 2.0,          // 音符從右邊走到判定圈要幾秒
+    chart: '/rhythm/beats.json',
+    audio: '/rhythm/track',
+    beats: 8,              // 譜載入失敗時，退回這組固定鼓點
+    intervalS: 1.0,
+    windowS: 0.15,
+    goodS: 0.06,
+    passAccuracy: 0.8,
+    travelS: 2.0,
   },
   password: {
     title: '密碼輸入',

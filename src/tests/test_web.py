@@ -50,6 +50,32 @@ def test_pages_and_info(served):
     assert info["latency_offset_s"] is None
 
 
+def test_rhythm_chart_and_track_are_served(served):
+    base, _ = served
+    status, ctype, body = get(base + "/rhythm/beats.json")
+    chart = json.loads(body)
+    assert status == 200 and "json" in ctype
+    assert chart["cues"] and chart["pass_accuracy"]
+    status, ctype, chunk = get(base + "/rhythm/track")
+    assert status == 200 and "audio" in ctype and len(chunk) > 1000
+
+
+def test_game_page_is_separate_from_signal_lab(served):
+    base, _ = served
+    status, _, body = get(base + "/")
+    assert status == 200 and "異變之家".encode() in body
+    status, _, lab = get(base + "/lab.html")
+    assert status == 200 and b"js/main.js" in lab
+
+
+def test_in_game_calibration_records_emg(served):
+    base, _ = served
+    status, result = post(base, {"cmd": "cal_begin", "name": "webtest"})
+    assert status == 200 and result["ok"]
+    status, result = post(base, {"cmd": "cal_record", "part": "emg_rest", "seconds": 1.2})
+    assert status == 200 and result["n"] > 200
+
+
 def test_assets_come_from_project_assets_folder(served):
     base, _ = served
     status, _, body = get(base + "/assets/LICENSES.md")

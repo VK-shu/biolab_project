@@ -10,6 +10,8 @@
 網址：
     GET  /            遊戲網頁（web/）
     GET  /assets/...  素材（專案根目錄的 assets/：圖片、音效、字型）
+    GET  /rhythm/beats.json   音樂盒節拍譜（rhythm_game/web/beats.json）
+    GET  /rhythm/track        音樂盒音檔
     GET  /info        這次連線的設定（哪些裝置、是不是模擬、節拍延遲校正值）
     GET  /events      訊號串流（Server-Sent Events）。每一則都是一行 JSON：
                           {"kind": "event", "type": "emg_on", "t": 123.4, "data": {...}, "now": 123.5}
@@ -32,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import queue
+import re
 import socket
 import sys
 import threading
@@ -40,7 +43,11 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from ..config import ROOT
+import numpy as np
+
+from ..calibration.profile import Profile
+from ..calibration.routines import calibrate_blink, calibrate_eeg, calibrate_emg
+from ..config import PROFILE_DIR, ROOT
 from ..signals.clock import now
 from ..tools.common import add_device_args, build_hub
 from .events import to_json
@@ -63,6 +70,7 @@ class Bridge:
         self.profile_path = profile_path
         self.save_profile = save_profile
         self.log = log
+        self._cal: dict | None = None
         self._clients: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -193,6 +201,12 @@ class Bridge:
                     raise ValueError("state 只能是 focus 或 relax")
                 eeg.state = body["state"]
             return {"ok": True}
+        if cmd == "cal_begin":
+            return self._cal_begin(body)
+        if cmd == "cal_record":
+            return self._cal_record(body)
+        if cmd == "cal_finish":
+            return self._cal_finish()
         if cmd == "save_latency":
             offset = float(body["offset_s"])
             if not -0.5 <= offset <= 1.0:
@@ -207,6 +221,73 @@ class Bridge:
                 self.log.write("game", what="note", id="latency", latency=profile.latency)
             return {"ok": True, "saved": saved}
         raise ValueError(f"不認得的指令：{cmd!r}")
+
+    def _cal_begin(self, body: dict) -> dict:
+        name = str(body.get("name") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+            raise ValueError("代號只能用英數，例如 p01")
+        self._cal = {"name": name, "chunks": {}}
+        return {"ok": True, "name": name}
+
+    def _cal_record(self, body: dict) -> dict:
+        if not self._cal:
+            raise ValueError("請先開始校正")
+        part = str(body.get("part") or "")
+        kind = {"emg_rest": "emg", "emg_grip": "emg", "blink_rest": "eeg", "blink": "eeg",
+                "eeg_relax": "eeg", "eeg_focus": "eeg"}.get(part)
+        if kind is None:
+            raise ValueError("不認得的校正步驟")
+        seconds = float(body.get("seconds", 5))
+        if not 1 <= seconds <= 40:
+            raise ValueError("每個步驟要在 1 到 40 秒之間")
+        src = self.hub.emg_source if kind == "emg" else self.hub.eeg_source
+        if src is None:
+            raise ValueError("這次沒有接上對應的裝置")
+        if body.get("grip"):
+            sim = self._sim_emg()
+            if sim:
+                sim.clench(seconds + 0.5)
+        self.hub.begin_capture()
+        try:
+            time.sleep(seconds)
+        finally:
+            emg, eeg = self.hub.end_capture()
+        raw = emg if kind == "emg" else eeg
+        if len(raw) < int(src.fs):
+            raise ValueError("錄到的訊號太少，請確認裝置還連著")
+        self._cal["chunks"][part] = np.asarray(raw, float)
+        return {"ok": True, "part": part, "n": int(len(raw))}
+
+    def _cal_finish(self) -> dict:
+        if not self._cal:
+            raise ValueError("請先開始校正")
+        chunks: dict = self._cal["chunks"]
+        name = self._cal["name"]
+        try:
+            profile = Profile.load(name)
+        except FileNotFoundError:
+            profile = Profile(name=name)
+        if not chunks:
+            raise ValueError("還沒有錄到任何一段")
+        warnings: list[str] = []
+        hub = self.hub
+        if "emg_rest" in chunks and "emg_grip" in chunks:
+            profile.emg = calibrate_emg(chunks["emg_rest"], chunks["emg_grip"], hub.emg_source.fs)
+            warnings.extend(profile.emg.get("warnings") or [])
+        if "blink_rest" in chunks and "blink" in chunks:
+            profile.blink = calibrate_blink(chunks["blink_rest"], chunks["blink"], 5, hub.eeg_source.fs)
+            warnings.extend(profile.blink.get("warnings") or [])
+        if "eeg_relax" in chunks and "eeg_focus" in chunks:
+            profile.eeg = calibrate_eeg(chunks["eeg_relax"], chunks["eeg_focus"], hub.population_model, hub.eeg_source.fs)
+            warnings.extend(profile.eeg.get("warnings") or [])
+        if not any(profile.__dict__[k] for k in ("emg", "blink", "eeg")):
+            raise ValueError("沒有錄到可以計算的步驟")
+        path = profile.save(PROFILE_DIR / f"{name}.json")
+        hub.apply_profile(profile)
+        self.profile_path = path
+        self.save_profile = True
+        self._cal = None
+        return {"ok": True, "saved": name, "warnings": warnings}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -247,6 +328,14 @@ class Handler(SimpleHTTPRequestHandler):
             self._events()
         elif route == "/info":
             self._send_json(200, self.bridge.info())
+        elif route == "/rhythm/beats.json":
+            chart = ROOT / "rhythm_game" / "web" / "beats.json"
+            if not chart.exists():
+                self.send_error(404, "找不到節拍譜")
+            else:
+                self._send_bytes(200, chart.read_bytes(), "application/json; charset=utf-8")
+        elif route == "/rhythm/track":
+            self._send_track()
         else:
             super().do_GET()
 
@@ -267,6 +356,41 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json(200, self.bridge.command(body))
         except (ValueError, KeyError, TypeError) as exc:
             self._send_json(400, {"ok": False, "error": str(exc)})
+
+    def _send_bytes(self, status: int, data: bytes, content_type: str, extra: dict | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send_track(self) -> None:
+        matches = sorted((ROOT / "rhythm_game").glob("Chloe*.wav"))
+        if not matches:
+            self.send_error(404, "找不到音樂盒音檔")
+            return
+        data = matches[0].read_bytes()
+        start, end = 0, len(data) - 1
+        status = 200
+        range_header = self.headers.get("Range")
+        if range_header and range_header.startswith("bytes="):
+            spec = range_header[6:].split("-", 1)
+            if spec[0]:
+                start = int(spec[0])
+            if len(spec) > 1 and spec[1]:
+                end = int(spec[1])
+            end = min(end, len(data) - 1)
+            if start > end or start < 0:
+                self.send_error(416, "Range 不正確")
+                return
+            status = 206
+        chunk = data[start:end + 1]
+        extra = {"Accept-Ranges": "bytes"}
+        if status == 206:
+            extra["Content-Range"] = f"bytes {start}-{end}/{len(data)}"
+        self._send_bytes(status, chunk, "audio/wav", extra)
 
     def _send_json(self, status: int, obj: dict) -> None:
         data = to_json(obj).encode("utf-8")

@@ -17,6 +17,8 @@ import time
 from collections import deque
 from dataclasses import dataclass, asdict
 
+import numpy as np
+
 
 from ..calibration.profile import Profile
 from ..processing.blink import BlinkDetector
@@ -52,31 +54,23 @@ class SignalHub:
         self.emg_source = emg_source
         self.eeg_source = eeg_source
         self.profile = profile or Profile()
+        self.population_model = eeg_model
         self.connect_timeout_s = connect_timeout_s
+        self._cap_lock = threading.Lock()
+        self._cap_on = False
+        self._cap_emg: list[np.ndarray] = []
+        self._cap_eeg: list[np.ndarray] = []
         self.state = HubState()
         self._events: deque[Event] = deque(maxlen=10000)
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
-        # --- EMG ---
-        self.envelope = EmgEnvelope(emg_source.fs) if emg_source else None
-        e = self.profile.emg
-        self.clench = ClenchDetector(
-            baseline=e.get("baseline", 0.0), mvc=e.get("mvc", 100.0),
-            on_thr=e.get("on_thr", 0.25), off_thr=e.get("off_thr", 0.15))
-        # --- 眨眼 ---
-        self.blink = BlinkDetector(eeg_source.fs if eeg_source else 512.0,
-                                   threshold=self.profile.blink.get("threshold"),
-                                   polarity=self.profile.blink.get("polarity", 0))
-        # --- EEG 狀態：校正檔裡有個人選定的模型就用它，否則用傳入的通用模型 ---
-        q = self.profile.eeg
-        model = LinearModel.from_dict(q["model"]) if q.get("model") else eeg_model
+        self.envelope = None
+        self.clench = ClenchDetector()
+        self.blink = BlinkDetector(eeg_source.fs if eeg_source else 512.0)
         self.eeg_state = None
-        if model is not None and eeg_source is not None:
-            self.eeg_state = EegStateEstimator(
-                model, eeg_source.fs, win_s=q.get("win_s", 4.0), step_s=q.get("step_s", 0.5),
-                norm_mean=q.get("norm_mean"), norm_std=q.get("norm_std"))
+        self.apply_profile(self.profile)
 
     # ------------------------------------------------------------ 執行
     def start(self, background: bool = True) -> "SignalHub":
@@ -102,6 +96,40 @@ class SignalHub:
             self.step()
             time.sleep(0.005)
 
+    def apply_profile(self, profile: Profile) -> None:
+        """換上校正結果。遊戲裡做完校正後立刻生效，不用重開程式。"""
+        self.profile = profile
+        if self.emg_source:
+            self.envelope = EmgEnvelope(self.emg_source.fs)
+            e = profile.emg
+            self.clench = ClenchDetector(
+                baseline=e.get("baseline", 0.0), mvc=e.get("mvc", 100.0),
+                on_thr=e.get("on_thr", 0.25), off_thr=e.get("off_thr", 0.15))
+        fs = self.eeg_source.fs if self.eeg_source else 512.0
+        self.blink = BlinkDetector(fs, threshold=profile.blink.get("threshold"),
+                                   polarity=profile.blink.get("polarity", 0))
+        self.eeg_state = None
+        if self.eeg_source is not None:
+            q = profile.eeg
+            model = LinearModel.from_dict(q["model"]) if q.get("model") else self.population_model
+            if model is not None:
+                self.eeg_state = EegStateEstimator(
+                    model, self.eeg_source.fs, win_s=q.get("win_s", 4.0), step_s=q.get("step_s", 0.5),
+                    norm_mean=q.get("norm_mean"), norm_std=q.get("norm_std"))
+
+    def begin_capture(self) -> None:
+        with self._cap_lock:
+            self._cap_emg = []
+            self._cap_eeg = []
+            self._cap_on = True
+
+    def end_capture(self) -> tuple[np.ndarray, np.ndarray]:
+        with self._cap_lock:
+            self._cap_on = False
+            emg = np.concatenate(self._cap_emg) if self._cap_emg else np.zeros(0)
+            eeg = np.concatenate(self._cap_eeg) if self._cap_eeg else np.zeros(0)
+        return emg, eeg
+
     def poll(self) -> list[Event]:
         """取走上次呼叫之後累積的事件（依時間排序）。"""
         with self._lock:
@@ -123,6 +151,9 @@ class SignalHub:
         if self.emg_source:
             for kind, t, payload in self.emg_source.read():
                 if kind == "samples":
+                    with self._cap_lock:
+                        if self._cap_on:
+                            self._cap_emg.append(np.array(payload, dtype=float, copy=True))
                     env = self.envelope.process(payload)
                     self._push(self.clench.process(t, env, self.emg_source.fs))
             s.emg_level = self.clench.level
@@ -132,6 +163,9 @@ class SignalHub:
         if self.eeg_source:
             for kind, t, payload in self.eeg_source.read():
                 if kind == "samples":
+                    with self._cap_lock:
+                        if self._cap_on:
+                            self._cap_eeg.append(np.array(payload, dtype=float, copy=True))
                     blinks = self.blink.process(t, payload)
                     for ev in blinks:
                         if ev.type == "blink":

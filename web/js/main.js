@@ -73,6 +73,7 @@ function showMenu() {
       h('p', { class: 'lede' }, '訊號互動原型。這幾題不含故事，用來確認腦波與肌電能不能順利控制遊戲。'),
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary', type: 'button', disabled: !playable.length, onclick: () => { queue = [...playable]; start(queue.shift()); } }, '依序全部進行'),
+        h('a', { class: 'btn', href: 'index.html' }, '回遊戲'),
         h('button', { class: 'btn', type: 'button', disabled: !canRhythm, onclick: () => start('latency') }, '校正節拍延遲'),
         h('span', { class: 'offset' }, `節拍題目前扣掉 ${ms(offsetS)}`))));
 }

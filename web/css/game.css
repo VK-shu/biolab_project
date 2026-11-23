@@ -1,0 +1,124 @@
+/* 正式遊戲。色調沿用訊號測試那套：暗房、符紙、燭光。房間陳設之後再加。 */
+
+.game-body { display: block; height: 100%; overflow: hidden; }
+.game-body #app { position: relative; height: 100%; min-height: 100%; }
+
+.title-screen {
+  display: grid;
+  grid-template-columns: auto minmax(240px, 420px);
+  gap: 48px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 8vh 6vw;
+}
+.game-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.04em;
+  margin: 0;
+  font-size: clamp(72px, 14vh, 128px);
+  font-weight: 900;
+  line-height: 1;
+  color: var(--bone);
+  text-shadow: 0 0 48px rgba(243, 206, 133, 0.28);
+}
+.menu-panel { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.menu-panel .eyebrow { margin: 0; color: var(--ash); font-family: var(--sans); letter-spacing: 0.4em; }
+.menu-panel h2 { margin: 0 0 8px; font-weight: 700; letter-spacing: 0.12em; }
+.menu-note { margin: 8px 0 0; color: var(--ash); font-family: var(--sans); font-size: 14px; line-height: 1.6; }
+.menu-panel .btn, .menu-panel .btn.ghost { text-align: center; text-decoration: none; }
+.btn.ghost { border-color: transparent; color: var(--ash); }
+
+.name-field {
+  font: inherit;
+  color: var(--bone);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--paper);
+  padding: 8px 0;
+}
+.cal-steps { margin: 0; padding-left: 1.2em; color: var(--bone); font-family: var(--sans); font-size: 15px; }
+.cal-live { min-height: 3em; margin: 0; color: var(--candle); font-family: var(--sans); }
+
+.menu-panel.wide { max-width: 460px; }
+
+#app.in-room { height: 100%; }
+.fp {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #070504;
+  perspective: 480px;
+  cursor: grab;
+}
+.world {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+.face {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+}
+.floor {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(243, 206, 133, 0.55), transparent 26%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 10px, transparent 10px 46px),
+    #3a2a1c;
+}
+.ceiling { background: #120e0a; }
+.wall {
+  background:
+    linear-gradient(180deg, rgba(243, 206, 133, 0.05), transparent 18%, rgba(0, 0, 0, 0.35)),
+    repeating-linear-gradient(90deg, #4a3426 0 16px, #322318 16px 22px);
+}
+.paper-note {
+  background:
+    repeating-linear-gradient(92deg, rgba(28, 18, 8, 0.06) 0 1px, transparent 1px 7px),
+    linear-gradient(#e7cb86, #d8b24c);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.candle {
+  background: linear-gradient(#f3ce85, #b22a1c 70%, #1c1208);
+  box-shadow: 0 0 40px 16px rgba(243, 206, 133, 0.45);
+  border-radius: 4px 4px 0 0;
+}
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 1px solid rgba(233, 223, 203, 0.8);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.fp-prompt, .fp-bar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--sans);
+  color: var(--bone);
+  pointer-events: none;
+}
+.fp-prompt { bottom: 72px; margin: 0; letter-spacing: 0.12em; text-shadow: 0 2px 12px #000; }
+.fp-bar {
+  top: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  pointer-events: auto;
+}
+.fp-bar span { letter-spacing: 0.4em; }
+
+@media (max-width: 720px) {
+  .title-screen { grid-template-columns: 1fr; padding-top: 6vh; }
+  .game-title { flex-direction: row; font-size: 56px; letter-spacing: 0.18em; }
+}
