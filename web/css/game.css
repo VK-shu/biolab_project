@@ -108,7 +108,7 @@
 .world {
   position: absolute;
   left: 50%;
-  top: 54%;
+  top: 50%;
   width: 0;
   height: 0;
   transform-style: preserve-3d;
@@ -592,6 +592,28 @@
 .portrait .mom { left: 36%; height: 72px; }
 .portrait .me { left: 54%; height: 46px; background: #8d8272; }
 .portrait .stranger { left: 70%; height: 40px; background: #c4a15a; }
+/* 不認識的小孩：左手往上指著「我」，右手伸向照片右邊，兩根手指張開比二 */
+.portrait .stranger .arm {
+  position: absolute;
+  top: 7px;
+  height: 4px;
+  border-radius: 2px;
+  background: inherit;
+}
+.portrait .stranger .to-me { right: 100%; width: 30px; transform-origin: 100% 50%; transform: rotate(14deg); }
+.portrait .stranger .two { left: 100%; width: 22px; transform-origin: 0 50%; transform: rotate(-24deg); }
+.portrait .stranger .two b {
+  position: absolute;
+  left: 100%;
+  top: 1px;
+  width: 9px;
+  height: 2px;
+  border-radius: 1px;
+  background: inherit;
+  transform-origin: 0 50%;
+}
+.portrait .stranger .two b:first-child { transform: rotate(-18deg); }
+.portrait .stranger .two b:last-child { transform: rotate(14deg); }
 .portrait .dad::after, .portrait .mom::after {
   content: "";
   position: absolute;
@@ -626,12 +648,74 @@
 .pillow { background: #d5c7b4; }
 .nightstand, .desk, .bookcase, .chair { background: linear-gradient(#5a3e2c, #2c1c12); }
 .nightstand.top, .desk.top { background: linear-gradient(#6b4b34, #3a2818); }
-.bookcase {
-  background:
-    repeating-linear-gradient(#3a2818 0 10px, #24180f 10px 36px);
-  box-shadow: inset 0 0 0 6px #1c120c;
+/* 床頭櫃抽屜：拉出來時看得到裡面是空的；把手下掛著三位數密碼鎖（三條亮的是轉輪） */
+.drawer { background: #3a281a; }
+.drawer.top { background: #0b0806; box-shadow: inset 0 0 0 3px #4a3322; }
+.drawer.west { background: linear-gradient(#6b4b34, #4a3322); box-shadow: inset 0 0 0 2px #2c1c12; }
+.drawer.west::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: #b8a07a;
 }
+.drawer-lock {
+  position: absolute;
+  left: 50%;
+  top: 11px;
+  width: 14px;
+  height: 11px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #2e2b27 0 2px, #8c8478 2px 5px, #2e2b27 5px 6px, #8c8478 6px 9px, #2e2b27 9px 10px, #8c8478 10px 13px, #2e2b27 13px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.drawer-lock::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: -6px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid #9a9184;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+}
+.drawer-prop { transition: translate 0.6s ease; }
+.fp.drawer-open .drawer-prop { translate: -25px 0 0; }
+.fp.drawer-open .drawer-lock { display: none; }
+/* 書櫃正面：外框加五層層板，書由 01_bedroom 的 fillShelf 排進去；側面和頂面是素木 */
+.bookcase.north {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  background: #120c08;
+  box-shadow: inset 0 0 0 8px #3a2818;
+}
+.shelf-row {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  padding: 0 2px;
+  overflow: hidden;
+  border-bottom: 7px solid #4a3322;
+  background: linear-gradient(rgba(0, 0, 0, 0.55), transparent 45%);
+}
+.shelf-row .book, .shelf-gap { flex: none; display: block; }
+.shelf-row .book.lean { transform: rotate(-10deg); transform-origin: 100% 100%; margin-left: 5px; }
+.book-stack { flex: none; display: flex; flex-direction: column; justify-content: flex-end; margin-left: 5px; }
+.book-stack i { display: block; height: 4px; }
 .wardrobe { background: linear-gradient(#3a2c22, #1c140f); box-shadow: inset 8px 0 0 rgba(0, 0, 0, 0.28); }
+.wardrobe.north {
+  background:
+    linear-gradient(90deg, transparent calc(50% - 1px), rgba(0, 0, 0, 0.6) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(#3a2c22, #1c140f);
+}
 .paper-corner { background: #d8b24c; }
 .cloth {
   background:
@@ -640,20 +724,104 @@
 }
 .monitor { background: #1c140e; }
 .monitor.north, .monitor.south { background: #07080a; box-shadow: inset 0 0 0 7px #1c140e; }
-.alarm { background: #140806; opacity: 0; }
-.fp.lit .alarm { opacity: 1; }
-.alarm.north::after, .alarm.south::after {
-  content: "02:05";
+.monitor-stand { background: #15110d; }
+.mouse { background: #1a1612; }
+.desk-leg { background: linear-gradient(#4a3322, #2a1a10); }
+/* 桌下的主機：兩格光碟機、沒亮的電源鍵 */
+.pc { background: #121010; }
+.pc.north { background: linear-gradient(#1d1916, #0e0c0a); box-shadow: inset 0 0 0 2px #26201b; }
+.pc.north::before {
+  content: "";
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: #ff3b3b;
+  left: 4px;
+  right: 4px;
+  top: 7px;
+  height: 4px;
+  background: #0a0908;
+  box-shadow: 0 6px 0 #0a0908;
+}
+.pc.north::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 26px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: #2a2420;
+  box-shadow: inset 0 0 0 1px #3a322c;
+}
+/* 延長線：一排插孔，一端是沒亮的紅色開關；電線和插頭；牆上的插座與電燈開關面板 */
+.strip { background: #6f6a62; }
+.strip.top {
+  background:
+    radial-gradient(circle, #1c1a17 1.2px, transparent 1.6px) 9px 50% / 9px 100% repeat-x,
+    linear-gradient(90deg, #5a1612 0 7px, #6f6a62 7px);
+}
+.cable { background: #0b0a09; }
+.plug { background: #5f5a53; }
+.outlet {
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, transparent 3px, #1a1816 3px 4px, transparent 4px 7px, #1a1816 7px 8px, transparent 8px) center / 100% 5px no-repeat,
+    #7d776d;
+}
+.switch {
+  border-radius: 2px;
+  background: linear-gradient(#a59f93, #77716a) center / 5px 9px no-repeat, #7d776d;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+/* 床頭電子鐘：黑色機身，正面是暗紅色的顯示窗，紅字會微微發光；底下的 ON 前面還有一個幾乎看不見的 M */
+.alarm { background: linear-gradient(#211a17, #0e0a09); opacity: 0; }
+.alarm.top {
+  background:
+    linear-gradient(90deg, transparent 30%, #2c2420 30% 46%, transparent 46% 54%, #2c2420 54% 70%, transparent 70%) center / 100% 30% no-repeat,
+    linear-gradient(90deg, #241c19, #120e0c);
+}
+.fp.lit .alarm { opacity: 1; }
+.alarm.west {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: radial-gradient(ellipse at 50% 45%, #2a0b08, #0b0504 75%);
+  box-shadow: inset 0 0 0 2px #1e1714, inset 0 0 0 3px #050303;
+}
+.alarm-time {
+  font-family: "Consolas", "Courier New", monospace;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #ff3a2e;
+  white-space: nowrap;
+  text-shadow: 0 0 3px rgba(255, 60, 40, 0.9), 0 0 8px rgba(255, 40, 30, 0.45);
+}
+.alarm-time.long { font-size: 9px; }
+.alarm-mode {
   font-family: var(--sans);
   font-size: 12px;
-  letter-spacing: 0.08em;
+  line-height: 1;
+  letter-spacing: 0.3em;
+  color: #ff3a2e;
+  transform: scale(0.42);
+  margin-top: -3px;
+  margin-bottom: -4px;
+  text-shadow: 0 0 3px rgba(255, 60, 40, 0.8);
 }
+.alarm-mode i { font-style: normal; opacity: 0.12; text-shadow: none; }
 .phone { background: #07080a; }
+.keyboard { background: #15120f; }
+.keyboard.top { background: repeating-linear-gradient(90deg, #2a2520 0 5px, #15120f 5px 7px); }
+.manual { background: #d9cfb8; }
+.manual.top { background: #2f4656; box-shadow: inset 0 0 0 2px #1d2d38; }
+.penholder { background: linear-gradient(#4a4f56, #24272b); }
+.penholder.top { background: #0a0b0c; }
+.pencil { background: linear-gradient(90deg, #b0862a, #e0b84a 50%, #b0862a); }
+.pencil.top { background: #3a3530; }
+.fp.took-pencil .pencil { visibility: hidden; }
 .doorslit { background: #8a1c14; box-shadow: 0 0 16px #8a1c14; }
 .opening { background: #070504; box-shadow: inset 0 0 24px #000; display: none; }
 .fp.open .opening { display: block; }

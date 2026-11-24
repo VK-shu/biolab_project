@@ -93,6 +93,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     sub.append(ghost, document.createTextNode("ON"));
     clock.append(time, sub);
     clock.hidden = true;
+    const alarmTime = world.querySelector(".alarm-time");     // 床頭櫃上的鬧鐘跟畫面上方的時間一致（輪迴後會多一個次數）
+    if (alarmTime) {
+      alarmTime.textContent = time.textContent;
+      alarmTime.classList.toggle("long", save.loops > 0);
+    }
   }
   const gear = document.createElement("button");
   gear.type = "button";
@@ -131,7 +136,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const taskFill = document.createElement("i");
   task.append(taskFill);
 
-  const BASE_PERSP = 480;
+  // 鏡頭放在玩家眼睛的位置（第一人稱）。perspective 由垂直視角換算，視窗大小改變時重算；
+  // 縮放只改變視角寬窄，鏡頭位置不動。
+  const FOV_V = (60 * Math.PI) / 180;
+  let persp = 600;
   let zoom = 1;
   const zoomBar = document.createElement("div");
   zoomBar.className = "zoom-bar";
@@ -144,9 +152,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   zoomBar.append(zoomOutBtn, zoomResetBtn, zoomInBtn);
   function setZoom(next) {
     zoom = clamp(Math.round(next * 20) / 20, 0.75, 2.5);
-    view.style.perspective = `${Math.round(BASE_PERSP * zoom)}px`;
+    persp = Math.round((window.innerHeight / 2 / Math.tan(FOV_V / 2)) * zoom);
+    view.style.perspective = `${persp}px`;
     zoomResetBtn.textContent = `${zoom.toFixed(1)}×`;
   }
+  function onResize() { setZoom(zoom); }
   setZoom(1);
   zoomOutBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom - 0.2); });
   zoomInBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom + 0.2); });
@@ -269,7 +279,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const nz = clamp(pose.z + (-cos * up + sin * side) * SPEED * dt, -limit, limit);
     if (!hits(nx, pose.z, spec.solids)) pose.x = nx;
     if (!hits(pose.x, nz, spec.solids)) pose.z = nz;
-    world.style.transform = `translate3d(0, ${EYE * M}px, 0) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, 0, ${-pose.z * M}px)`;
+    world.style.transform = `translateZ(${persp}px) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, ${EYE * M}px, ${-pose.z * M}px)`;
 
     const facing = look(pose);
     const gaze = aim(pose);
@@ -395,6 +405,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.classList.toggle("looking", !!sheetKind || overlayBusy);
     view.classList.toggle("lit", roomId === "bedroom" && flags.lit);
     view.classList.toggle("open", roomId === "bedroom" && flags.door);
+    view.classList.toggle("took-pencil", clues.has("pencil"));
+    view.classList.toggle("drawer-open", roomId === "bedroom" && flags.charm);
     omen.style.opacity = roomId === "bedroom" && !flags.lit ? String(mood.ink) : "0";
     gazeDot.hidden = !(roomId === "bedroom" && !flags.read && !menuOpen && !sheetKind);
     gazeDot.classList.toggle("hot", focusing);
@@ -402,6 +414,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const heldItems = [];
     if (flags.photo) heldItems.push("全家福");
     if (flags.charm && !flags.stuck) heldItems.push("綠符");
+    if (clues.has("pencil")) heldItems.push("鉛筆");
     pocket.textContent = heldItems.join(" · ");
     const mark = view.querySelector(".door-mark.green");
     if (mark) mark.classList.toggle("on", flags.stuck);
@@ -658,7 +671,15 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (!ui.flip) {
       const sofa = document.createElement("i");
       sofa.className = "sofa";
-      card.append(sofa, fig("dad"), fig("mom"), fig("me"), fig("stranger"));
+      // 不認識的小孩：一手指著「我」，另一手比二朝照片右邊指（客廳茶几的方向、茶壺要點兩下的暗示）
+      const stranger = fig("stranger");
+      const toMe = document.createElement("i");
+      toMe.className = "arm to-me";
+      const two = document.createElement("i");
+      two.className = "arm two";
+      two.append(document.createElement("b"), document.createElement("b"));
+      stranger.append(toMe, two);
+      card.append(sofa, fig("dad"), fig("mom"), fig("me"), stranger);
     } else {
       const num = document.createElement("b");
       num.textContent = "20260605";
@@ -722,15 +743,28 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       [press("確認", tryLock), press("放下", closeSheet)],
     );
   }
-  function renderDesk() {
+  function renderDesk(justTook = false) {
     if (sheetKind === "wardrobe") {
       fillSheet([head("衣櫃"), note("兩扇門關死。縫裡夾著一角黃紙，抽不出來。")], [press("放下", closeSheet)]);
       return;
     }
+    const hasPencil = clues.has("pencil");
+    const buttons = [press(clues.has("python_manual") ? "再翻 Python 手冊" : "翻開 Python 手冊", () => renderManual(null))];
+    if (!hasPencil) buttons.push(press("拿走鉛筆", takePencil));
+    buttons.push(press("放下", closeSheet));
     fillSheet(
-      [head("書桌"), note("螢幕是黑的，插座完全沒電。鍵盤旁壓著一本舊的 Python 手冊，內頁折了一角。")],
-      [press(clues.has("python_manual") ? "再翻 Python 手冊" : "翻開 Python 手冊", () => renderManual(null)), press("放下", closeSheet)],
+      [
+        head("書桌"),
+        note("螢幕是黑的。按了桌下主機的電源鍵沒有反應，延長線的開關也不亮，牆上的插座完全沒電。鍵盤旁壓著一本舊的 Python 手冊，內頁折了一角。"),
+        note(justTook ? "鉛筆收進口袋了。" : hasPencil ? "筆筒空了。" : "螢幕旁的筆筒裡插著一支 HB 鉛筆。"),
+      ],
+      buttons,
     );
+  }
+  function takePencil() {
+    collectClue("pencil");
+    tone(1400, 0.03, "triangle", 0.02);
+    renderDesk(true);
   }
   // Python 手冊：教幾條語法，折角那頁是密碼切片的提示。從書桌開啟可返回書桌，從背包開啟可返回背包。
   function renderManual(fromBag) {
@@ -785,6 +819,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       }
       sting();
     }
+  }
+  // 門邊的電燈開關：喀喀兩聲，燈不會亮（提示文字由 bedroom.line 依 mood.switchTries 換掉）
+  function flickSwitch() {
+    mood.switchTries = (mood.switchTries || 0) + 1;
+    tone(2400, 0.015, "square", 0.02);
+    setTimeout(() => tone(2100, 0.015, "square", 0.02), 110);
   }
   function stickCharm() {
     flags.stuck = true;
@@ -933,6 +973,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
 
   function openCurrent() {
     const spot = bedroom.target(pose, flags, aim(pose));
+    if (spot === "switch") { flickSwitch(); return; }
     if (spot === "door" && flags.seen && flags.charm && !flags.stuck) { stickCharm(); return; }
     if (spot === "window") { ui.flip = false; openSheet("window"); return; }
     if (spot) openSheet(spot);
@@ -949,7 +990,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (!locked && e.buttons !== 1) return;
     if (menuOpen || overlayBusy) return;
     pose.yaw -= (e.movementX || 0) * 0.0022;
-    pose.pitch = clamp(pose.pitch - (e.movementY || 0) * 0.0022, -0.85, 0.65);
+    pose.pitch = clamp(pose.pitch - (e.movementY || 0) * 0.0014, -0.85, 0.65);   // 上下比左右鈍一點，比較不會晃
   }
   function onWheel(e) {
     if (menuOpen || sheetKind || overlayBusy) return;
@@ -959,6 +1000,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
 
   addEventListener("keydown", onKey);
   addEventListener("keyup", onKey);
+  addEventListener("resize", onResize);
   view.addEventListener("pointerdown", onPointerDown);
   view.addEventListener("pointermove", onPointerMove);
   view.addEventListener("wheel", onWheel, { passive: false });
@@ -982,6 +1024,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       dropSig.forEach((drop) => drop());
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKey);
+      removeEventListener("resize", onResize);
       view.removeEventListener("wheel", onWheel);
       if (source?.sim?.emg) source.clenchOff();
       if (document.pointerLockElement === view) document.exitPointerLock?.();

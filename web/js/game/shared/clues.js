@@ -16,7 +16,7 @@ export const CLUES = [
     level: "第一關 · 臥室",
     title: "全家福照片",
     summary: "黑布夾層中的舊照；背面寫著 20260605 與 pyth。",
-    text: "原本應該掛在客廳的全家福。爸媽的臉被塗掉，沙發上坐著五歲左右的自己，旁邊還有一個不認識的小孩。\n\n照片背面寫著小小的數字「20260605」，以及潦草的「pyth」——對照鬧鐘上的 02:05 與 ON，按 Python 切片規則 20260605[2:5] 可得 260。",
+    text: "原本應該掛在客廳的全家福。爸媽的臉被塗掉，沙發上坐著五歲左右的自己，旁邊還有一個不認識的小孩，一手指著我，另一手比著「二」朝照片右邊指過去。\n\n照片背面寫著小小的數字「20260605」，旁邊很潦草地寫著「pyth」。",
     image: "/assets/clues/l1_photo.png",
     audio: "/assets/audio/l1_photo.mp3",
   },
@@ -26,6 +26,13 @@ export const CLUES = [
     title: "Python 手冊",
     summary: "書桌上的舊手冊，折角處寫著 password[3:6]。",
     text: "爸媽逼我讀的 Python 入門手冊。內頁折了一角，有人用紅筆在切片那一頁寫了批註。",
+  },
+  {
+    id: "pencil",
+    level: "第一關 · 臥室",
+    title: "HB 鉛筆",
+    summary: "書桌筆筒裡的一支鉛筆。",
+    text: "一支普通的 HB 鉛筆，高中準備考試時用剩的，筆尖還算尖。",
   },
   {
     id: "green_charm",

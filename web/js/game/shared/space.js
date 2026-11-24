@@ -19,6 +19,8 @@ export function face(className, w, h, transform, origin) {
   return el;
 }
 
+// 每一面都是繞自己的中心旋轉（transform-origin 預設 50% 50%），所以 translate(-50%, …) 要放最前面，
+// 先把面的中心對到方塊的位置再轉，和地板、牆壁的寫法一樣；放在旋轉後面會讓頂面下沉、側面偏移。
 export function box(parent, cls, x, z, w, h, d, lift = 0) {
   const g = document.createElement("div");
   g.className = "prop";
@@ -27,20 +29,23 @@ export function box(parent, cls, x, z, w, h, d, lift = 0) {
   const H = h * M;
   const D = d * M;
   g.append(
-    face(`${cls} top`, W, D, `rotateX(90deg) translate(-50%, -50%) translateZ(${H}px)`),
+    face(`${cls} top`, W, D, `translate(-50%, -50%) rotateX(90deg) translateZ(${H}px)`),
     face(`${cls} south`, W, H, `translate(-50%, -100%) translateZ(${D / 2}px)`),
-    face(`${cls} north`, W, H, `rotateY(180deg) translate(-50%, -100%) translateZ(${D / 2}px)`),
-    face(`${cls} east`, D, H, `rotateY(90deg) translate(-50%, -100%) translateZ(${W / 2}px)`),
-    face(`${cls} west`, D, H, `rotateY(-90deg) translate(-50%, -100%) translateZ(${W / 2}px)`),
+    face(`${cls} north`, W, H, `translate(-50%, -100%) rotateY(180deg) translateZ(${D / 2}px)`),
+    face(`${cls} east`, D, H, `translate(-50%, -100%) rotateY(90deg) translateZ(${W / 2}px)`),
+    face(`${cls} west`, D, H, `translate(-50%, -100%) rotateY(-90deg) translateZ(${W / 2}px)`),
   );
   parent.append(g);
+  return g;
 }
 
-export function decal(parent, cls, x, z, w, h, lift) {
+// 貼在牆上的平面，面朝房間內側，底邊離地 lift 公尺。wall 是它貼的那面牆。
+const FACE_ROOM = { west: "rotateY(90deg)", south: "rotateY(180deg)", east: "rotateY(-90deg)", north: "" };
+export function decal(parent, cls, x, z, w, h, lift, wall = "west") {
   const g = document.createElement("div");
   g.className = "prop";
   g.style.transform = `translate3d(${x * M}px, ${-lift * M}px, ${z * M}px)`;
-  g.append(face(cls, w * M, h * M, `rotateY(90deg) translate(-50%, -100%)`));
+  g.append(face(cls, w * M, h * M, `translate(-50%, -100%) ${FACE_ROOM[wall]}`));
   parent.append(g);
 }
 
