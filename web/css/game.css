@@ -440,13 +440,66 @@
 }
 .dial { display: flex; gap: 12px; justify-content: center; margin: 8px 0 14px; }
 .digit {
+  position: relative;
   width: 64px;
   height: 72px;
-  border: 1px solid var(--paper);
+  border: 1px solid rgba(216, 178, 76, 0.45);
   background: transparent;
-  color: var(--candle);
+  color: var(--bone);
   font: 700 32px var(--serif);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, color 0.15s;
 }
+.digit.active {
+  border-color: var(--candle);
+  color: var(--candle);
+  box-shadow: 0 0 14px rgba(243, 206, 133, 0.45);
+}
+.digit.active::after {
+  content: "▲";
+  position: absolute;
+  left: 50%;
+  bottom: -18px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: var(--candle);
+}
+.dial-status { text-align: center; color: var(--candle); margin-top: 14px; font-size: 13px; }
+.clue-media { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 12px; }
+.clue-image-box {
+  width: 100%;
+  min-height: 110px;
+  border: 1px dashed rgba(216, 178, 76, 0.35);
+  background: rgba(8, 6, 5, 0.72);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.clue-image-box img { width: 100%; max-height: 220px; object-fit: contain; display: block; }
+.clue-image-box.missing { padding: 18px 12px; gap: 4px; color: var(--ash); font-family: var(--sans); font-size: 12px; text-align: center; }
+.clue-image-box.missing small { opacity: 0.7; font-size: 11px; }
+.clue-audio { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.clue-audio-status { color: var(--ash); font-family: var(--sans); font-size: 12px; }
+.bag-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.bag-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  background: rgba(20, 14, 10, 0.85);
+  border: 1px solid rgba(216, 178, 76, 0.35);
+  color: var(--bone);
+  text-align: left;
+  cursor: pointer;
+}
+.bag-item:hover { border-color: var(--candle); }
+.bag-item small { color: var(--ash); font-family: var(--sans); font-size: 11px; }
+.bag-item b { color: var(--candle); font-size: 16px; letter-spacing: 0.08em; }
+.bag-item span { color: var(--bone); font-family: var(--sans); font-size: 12px; opacity: 0.85; }
+.ending-panel { max-width: 560px; max-height: 86vh; overflow-y: auto; }
+.ending-sys { margin: 8px 0 4px; color: var(--candle); font-family: var(--sans); font-size: 14px; line-height: 1.6; }
 .dial.shake { animation: shake 0.35s linear; }
 @keyframes shake {
   25% { transform: translateX(-6px); }
@@ -578,7 +631,7 @@
 .pocket {
   position: absolute;
   left: 16px;
-  top: 128px;
+  top: 164px;
   color: var(--paper);
   font-size: 12px;
   letter-spacing: 0.2em;

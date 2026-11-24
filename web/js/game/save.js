@@ -12,6 +12,8 @@ export const EMPTY = {
   z: 0.35,
   yaw: Math.PI,
   pitch: 0.16,
+  loops: 0,
+  ending: null,
   flags: {},
   clues: [],
 };

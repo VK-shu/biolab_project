@@ -3,6 +3,7 @@
 import { connect } from '../signal.js';
 import { clearSave, loadSave, writeSave } from './save.js';
 import { mountRoom, roomTitle } from './room.js';
+import { ENDINGS } from './shared/clues.js';
 
 const app = document.getElementById("app");
 const STEPS = [
@@ -211,22 +212,50 @@ function showCalibrate(playerName) {
 
 function showEnding(save) {
   app.classList.remove("in-room");
+  const kind = ENDINGS[save.ending] ? save.ending : "normal";
+  const spec = ENDINGS[kind];
+  const loops = Math.max(1, save.loops || 1);
   const root = el("section", "title-screen ending");
-  const panel = el("div", "menu-panel");
-  panel.append(el("p", "eyebrow", "3:33"));
-  panel.append(el("h2", null, "門又鎖上了"));
-  panel.append(el("p", "menu-note", "你走出這間房子。回頭時，屋裡還有祈禱聲，門自己鎖上。父母還在不在裡面，現在還不知道。"));
-  const again = el("button", "btn primary", "再走一次");
+  const panel = el("div", "menu-panel wide ending-panel");
+  panel.append(el("p", "eyebrow", spec.eyebrow(loops)));
+  panel.append(el("h2", null, spec.title));
+  for (const para of spec.body(loops)) {
+    panel.append(el("p", "menu-note", para));
+  }
+  panel.append(el("p", "ending-sys", `[系統提示]：${spec.system}`));
+  const btns = [];
+  if (spec.canContinue) {
+    const retry = el("button", "btn primary", "繼續遊戲（回到臥室）");
+    retry.type = "button";
+    retry.addEventListener("click", () => {
+      enterRoom(writeSave({
+        player: save.player,
+        roomId: "bedroom",
+        x: 0,
+        z: 0.35,
+        yaw: Math.PI,
+        pitch: 0.16,
+        loops,
+        ending: null,
+        flags: {},
+        clues: save.clues || [],
+      }));
+    });
+    btns.push(retry);
+  }
+  const again = el("button", spec.canContinue ? "btn" : "btn primary", "重新開始");
   again.type = "button";
-  const menu = el("button", "btn", "主選單");
+  again.addEventListener("click", () => {
+    clearSave();
+    enterRoom(writeSave({ player: save.player, roomId: "bedroom", x: 0, z: 0.35, yaw: Math.PI, pitch: 0.16, loops: 0, ending: null, flags: {}, clues: [] }));
+  });
+  const menu = el("button", "btn", "結束遊戲（回主選單）");
   menu.type = "button";
-  panel.append(again, menu);
+  menu.addEventListener("click", showMenu);
+  btns.push(again, menu);
+  panel.append(...btns);
   root.append(panel);
   app.replaceChildren(root);
-  again.addEventListener("click", () => {
-    enterRoom(writeSave({ player: save.player, roomId: "bedroom", x: 0, z: 0.35, yaw: Math.PI, pitch: 0.16, flags: {}, clues: [] }));
-  });
-  menu.addEventListener("click", showMenu);
 }
 
 async function boot() {

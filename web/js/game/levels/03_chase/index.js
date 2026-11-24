@@ -8,6 +8,7 @@
 import { HALF, M, face, shell } from "../../shared/space.js";
 
 export const BLINK_LIMIT = 5;   // 眨眼累積到這次數就被殺
+export const MAX_CAUGHT = 3;    // 在客廳被殺滿這次數觸發壞結局
 export const PRAY_S = 7;        // 放鬆持續多久才逃過
 export const PRAY_DECAY = 0.5;  // 中斷時，已累積的秒數以這個速度慢慢退（EEG 偶爾會跳一下，不要一跳就歸零）
 
@@ -62,9 +63,14 @@ export function canExit(flags, dir) {
   return true;
 }
 
-export function line(flags, mood, relaxing) {
-  if (flags.hid) return "祂退進暗處了。往前走，玄關還在前面。";
-  if (mood.caught) return "祂抓住你了。你被退回客廳入口。";
+export function line(flags, mood, relaxing, clues = []) {
+  if (flags.hid) {
+    const has1 = clues.includes("photo_shard_1");
+    const has2 = clues.includes("photo_shard_2");
+    if (!has1 || !has2) return "祂退進暗處了。客廳祭壇旁散落著全家福碎片，可先撿取再往玄關走。";
+    return "兩片全家福碎片都收進背包了。往前走進玄關。";
+  }
+  if (mood.caught) return `祂抓住你了（失誤 ${flags.caughtCount || 0} / ${MAX_CAUGHT}）。你被退回客廳入口。`;
   if (relaxing && mood.pray > 0) return `閉眼祈禱　${mood.pray.toFixed(1)} / ${PRAY_S} 秒`;
   if (mood.blinks === 0) return "祂在走廊盡頭。閉上眼祈禱，放鬆七秒，祂就退開。";
   return `眨眼會讓祂靠近。已眨 ${mood.blinks} / ${BLINK_LIMIT} 次。閉眼放鬆七秒，就能逃過。`;
