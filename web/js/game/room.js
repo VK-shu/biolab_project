@@ -29,6 +29,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     charm: !!save.flags?.charm,
     stuck: !!save.flags?.stuck,
     door: !!save.flags?.door,
+    lid: !!save.flags?.lid,       // 走廊螢幕的蓋子打開了
     beat: !!save.flags?.beat,
     hid: !!save.flags?.hid,
     caughtCount: Number(save.flags?.caughtCount || 0),
@@ -237,7 +238,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }));
   }
 
-  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false };
+  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, lidDigits: [0, 0, 0] };
+  let lampWasOff = false;   // 走廊頂燈上一幀是不是熄的（每熄一次喀一聲）
   let sheetKind = "";
   // 模擬器一開始預設是專注，玩家還沒按 F／R 之前不算專注或放鬆。
   let askedFocus = !source?.sim?.eeg;
@@ -304,7 +306,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const gaze = aim(pose);
     const sense = readSense(source, askedFocus, menuOpen || overlayBusy, sigState);
     const { focusing, relaxing, gripping } = sense;
-    const target = roomId === "bedroom" ? bedroom.target(pose, flags, gaze) : "";
+    const target = roomId === "bedroom" ? bedroom.target(pose, flags, gaze)
+      : roomId === "corridor" ? rhythm.target(pose) : "";
     let changed = false;
 
     if (roomId === "bedroom" && !sheetKind) {
@@ -427,6 +430,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.classList.toggle("took-pencil", clues.has("pencil"));
     view.classList.toggle("drawer-open", roomId === "bedroom" && flags.charm);
     view.classList.toggle("cloth-lifted", roomId === "bedroom" && flags.photo);
+    // 走廊：蓋子掀開；頂燈用閃法打出蓋子的密碼，熄的時候整條走廊跟著黑，每熄一下有很輕的喀聲
+    view.classList.toggle("lid-open", roomId === "corridor" && flags.lid);
+    const lampOff = roomId === "corridor" && rhythm.lampOff(mood.age || 0, flags);
+    view.classList.toggle("lamp-off", lampOff);
+    if (lampOff && !lampWasOff) tone(95, 0.05, "square", 0.025);
+    lampWasOff = lampOff;
     omen.style.opacity = roomId === "bedroom" && !flags.lit ? String(mood.ink) : "0";
     gazeDot.hidden = !(roomId === "bedroom" && !flags.read && !menuOpen && !sheetKind);
     gazeDot.classList.toggle("hot", focusing);
@@ -448,15 +457,16 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
 
     let line = "";
     if (roomId === "bedroom") line = bedroom.line(flags, mood, target, focusing, source);
-    else if (roomId === "corridor") line = rhythm.line(flags, mood);
+    else if (roomId === "corridor") line = rhythm.line(flags, mood, target);
     else if (roomId === "parlor") line = chase.line(flags, mood, relaxing, [...clues]);
     else line = gate.line([...clues]);
 
     let actLabel = "";
     if (roomId === "bedroom") actLabel = bedroom.actLabel(flags, target);
     else if (roomId === "corridor") {
-      if (!flags.beat) actLabel = "開始節奏";
-      else if (!clues.has("corridor_note")) actLabel = "查看走廊紙條";
+      if (target === "panel" && !flags.lid) actLabel = "查看螢幕的蓋子";
+      else if (target === "panel" && !flags.beat) actLabel = "觸碰螢幕";
+      else if (flags.beat && !clues.has("corridor_note")) actLabel = "查看走廊紙條";
     } else if (roomId === "parlor" && flags.hid) {
       if (!clues.has("photo_shard_1")) actLabel = "撿取全家福碎片（一）";
       else if (!clues.has("photo_shard_2")) actLabel = "撿取全家福碎片（二）";
@@ -651,7 +661,49 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (kind === "door") renderDoor();
     else if (kind === "window" || kind === "photo") renderPhoto();
     else if (kind === "stand" || kind === "drawer") renderDrawer();
+    else if (kind === "lid") renderLid();
     else renderDesk();
+  }
+  // 走廊螢幕的蓋子：三位數密碼鎖，點數字轉動，按「打開」試。密碼藏在頂燈的閃法裡。
+  function renderLid() {
+    const dial = document.createElement("div");
+    dial.className = "dial";
+    ui.lidDigits.forEach((n, i) => {
+      const key = document.createElement("button");
+      key.type = "button";
+      key.className = "digit";
+      key.textContent = String(n);
+      key.addEventListener("click", () => {
+        ui.lidDigits[i] = (ui.lidDigits[i] + 1) % 10;
+        key.textContent = String(ui.lidDigits[i]);
+        dial.classList.remove("shake");
+        tone(440, 0.04, "triangle", 0.02);
+      });
+      dial.append(key);
+    });
+    fillSheet(
+      [
+        head("螢幕的蓋子"),
+        note("蓋子是塑膠的，邊緣用螺絲鎖死在牆上，正面掛著一個三位數的密碼鎖。頭頂的燈一直斷斷續續地閃。"),
+        dial,
+        note("點數字可以轉動。"),
+      ],
+      [press("打開", () => tryLid(dial)), press("放下", closeSheet)],
+    );
+  }
+  function tryLid(dial) {
+    if (ui.lidDigits.join("") === rhythm.LID_CODE) {
+      flags.lid = true;
+      snapshot();
+      closeSheet();
+      tone(1800, 0.03, "square", 0.03);
+      setTimeout(() => chime(), 120);
+      return;
+    }
+    dial.classList.remove("shake");
+    void dial.offsetWidth;
+    dial.classList.add("shake");
+    sting();
   }
   function closeSheet() {
     stopMedia();
@@ -878,6 +930,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (roomId === "bedroom") {
       Object.assign(flags, { read: true, lit: true, charm: true, seen: true, stuck: true, door: true });
     } else if (roomId === "corridor") {
+      flags.lid = true;
       flags.beat = true;
       mood.rhythm = "done";
     } else if (roomId === "parlor") {
@@ -976,8 +1029,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   act.addEventListener("click", (e) => {
     e.stopPropagation();
     if (roomId === "corridor") {
-      if (!flags.beat) { startRhythm(); return; }
-      if (!clues.has("corridor_note")) { openClueDetail("corridor_note"); return; }
+      const spot = rhythm.target(pose);
+      if (spot === "panel" && !flags.lid) { openSheet("lid"); return; }
+      if (spot === "panel" && !flags.beat) { startRhythm(); return; }
+      if (flags.beat && !clues.has("corridor_note")) { openClueDetail("corridor_note"); return; }
       return;
     }
     if (roomId === "parlor" && flags.hid) {

@@ -8,7 +8,7 @@
 import { nowS } from "../../../clock.js";
 import { CHALLENGES } from "../../../config.js";
 import { h } from "../../../ui.js";
-import { M, face, shell } from "../../shared/space.js";
+import { M, box, face, shell, wrap } from "../../shared/space.js";
 
 const CHART_URL = "/rhythm/beats.json";
 const AUDIO_URL = "/rhythm/track";
@@ -62,26 +62,60 @@ export const meta = {
   solids: [],
 };
 
+// 燈下北牆上的智慧家庭中控螢幕，外面罩著一個上鎖的蓋子（三位數密碼）。
+export const LID_CODE = "312";
+const PANEL = { y: 1.28, w: 0.36, h: 0.25 };   // 螢幕下緣離地高度與大小（公尺）
+
 export function build(world) {
   shell(world, { southDoor: true, northDoor: false, southDoorX: DOOR_X, marks: 0, hx: HX, hz: HZ });
   // 頂燈：天花板正中間一盞圓形吸頂燈
   world.append(face("ceiling-lamp", 46, 46, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-3 * M + 3}px)`));
-  // 音樂盒與警語先暫時掛在正前方的牆上（之後換成智慧家庭螢幕）
-  const boxFace = face("music-box", 160, 200, `translate(-50%, -50%) translateY(${-1.15 * M}px) translateZ(${-HZ * M + 18}px)`);
-  const cap = document.createElement("span");
-  cap.textContent = "音樂盒";
-  boxFace.append(cap);
-  const board = face("warning", 220, 280, `translate(-50%, -70%) translateX(${1.9 * M}px) translateY(${-1.4 * M}px) translateZ(${-HZ * M + 16}px)`);
-  const ink = document.createElement("p");
-  ink.className = "ink shown warn";
-  for (const line of ["聽見敲擊", "就跟著節奏", "握拳回應"]) {
-    const span = document.createElement("span");
-    span.textContent = line;
-    ink.append(span);
-  }
-  board.append(ink);
-  world.append(boxFace, board);
+
+  // 螢幕本體：嵌在牆上，蓋子打開後看得到微弱的雪花
+  box(world, "smart-panel", 0, -HZ + 0.02, PANEL.w, PANEL.h, 0.04, PANEL.y);
+  // 蓋子：上緣是鉸鏈，解開後往上掀（.lid-open）；正面掛著三位數密碼鎖
+  const lidLift = PANEL.y - 0.02;
+  const lidH = PANEL.h + 0.04;
+  const lidZ = -HZ + 0.065;
+  const lid = box(world, "panel-lid", 0, lidZ, PANEL.w + 0.05, lidH, 0.03, lidLift);
+  lid.classList.add("lid-prop");
+  lid.style.transformOrigin = `0px ${-(lidLift + lidH) * M}px ${(lidZ - 0.015) * M}px`;
+  const lock = document.createElement("span");
+  lock.className = "drawer-lock lid-lock";
+  lid.querySelector(".panel-lid.south").append(lock);
   return {};
+}
+
+// 頂燈的密碼：一進走廊先亮 2 秒，接著「暗亮」3 下、停 2 秒、1 下、停 2 秒、2 下，
+// 再穩定亮 5 秒才重來（最後一段比較長，看得出哪裡是開頭，不會讀成 123 或 231）。
+const BLINK_OFF = 0.35;
+const BLINK_ON = 0.4;
+const LEAD_S = 2;
+const CODE_CYCLE = (() => {
+  const steps = [];
+  const groups = LID_CODE.split("").map(Number);
+  groups.forEach((n, i) => {
+    for (let k = 0; k < n; k++) steps.push([true, BLINK_OFF], [false, BLINK_ON]);
+    steps.push([false, i === groups.length - 1 ? 5 : 2]);
+  });
+  return steps;
+})();
+const CYCLE_S = CODE_CYCLE.reduce((sum, [, d]) => sum + d, 0);
+
+/** 頂燈現在是不是熄的（age：進走廊幾秒）。蓋子打開後就不再打密碼。 */
+export function lampOff(age, flags) {
+  if (flags.lid || age < LEAD_S) return false;
+  let t = (age - LEAD_S) % CYCLE_S;
+  for (const [off, d] of CODE_CYCLE) {
+    if (t < d) return off;
+    t -= d;
+  }
+  return false;
+}
+
+/** 面向北牆、站在燈下附近時，看的是螢幕。 */
+export function target(pose) {
+  return Math.abs(wrap(pose.yaw)) < 0.75 && Math.abs(pose.x) < 1.0 ? "panel" : "";
 }
 
 // 鬼打牆：左右都只能走到 WALK；過關後（暫代看完日記）左邊放行，可以一路走到西端的出口
@@ -94,13 +128,19 @@ export function canExit(flags, dir) {
   return false;
 }
 
-export function line(flags, mood) {
+export function line(flags, mood, spot = "") {
   if (mood.rhythm === "play") return "跟著節拍握拳。圓點出力，長條要抓住。";
   if (mood.rhythm === "fail") return "沒過。再來一次。";
   if (mood.bump > 0) return "再往前全是黑的。走了幾步，好像又回到原地。";
   if (!flags.beat && (mood.age || 0) < 4) return "身後的房門「砰」地一聲，自己鎖上了。";
   if (flags.beat) return "節奏對上了。左邊的黑暗散開了一些。";
-  return "走廊只有一盞燈，兩頭黑得看不見盡頭。前面傳來規律的敲擊聲。";
+  if (spot === "panel") {
+    return flags.lid
+      ? "蓋子掀開了。底下的螢幕閃著微弱的雪花。"
+      : "牆上嵌著家裡的中控螢幕，被一個蓋子罩住，蓋子上掛著三位數的鎖。";
+  }
+  if (flags.lid) return "螢幕的蓋子已經打開了。";
+  return "走廊只有一盞燈，一直在閃。燈下的牆上好像嵌著什麼。";
 }
 
 export function senseNeed(flags, mood) {

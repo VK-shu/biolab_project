@@ -175,7 +175,7 @@
 /* 走廊：斑駁的白色油漆牆，只有正中間一盞頂燈照得到，其他地方都沉在黑暗裡。
    牆、地板、天花板的寬度是 32.4 公尺，燈在 50%：離燈 0.8 公尺內全亮（47.5%～52.5%），
    2.5 公尺外已經很暗（42.3%、57.7%），8 公尺外全黑（25.3%、74.7%）。臥室的門離燈 9 公尺，在全黑裡。 */
-.fp.room-corridor .veil { opacity: 0.22; }
+.fp.room-corridor .veil { opacity: 0.22; transition: none; }
 .fp.room-corridor .wall.north, .fp.room-corridor .wall.south {
   background:
     linear-gradient(90deg, #000 0%, #000 25.3%, rgba(0, 0, 0, 0.97) 30%, rgba(0, 0, 0, 0.93) 34.6%, rgba(0, 0, 0, 0.82) 39.2%,
@@ -226,9 +226,13 @@
     radial-gradient(circle at 45% 45%, rgba(110, 80, 20, 0.35), transparent 55%),
     radial-gradient(circle, #fff1b0 0 28%, #ffd24d 55%, #c8901e 76%, transparent 80%);
   box-shadow: 0 0 46px 20px rgba(255, 196, 70, 0.42);
-  animation: lamp-flicker 9s steps(1, end) infinite;
 }
-.fp.room-corridor .veil { animation: hall-dim 9s steps(1, end) infinite; }
+/* 蓋子還沒開時，燈用固定的閃法打密碼（room.js 依 lampOff 切 .lamp-off），熄的時候整條走廊跟著黑；
+   蓋子打開後密碼停掉，改成平常不規則的閃暗，才不會跟密碼搞混 */
+.fp.room-corridor.lamp-off .ceiling-lamp { opacity: 0.06; box-shadow: none; }
+.fp.room-corridor.lamp-off .veil { opacity: 0.94; }
+.fp.room-corridor.lid-open .ceiling-lamp { animation: lamp-flicker 9s steps(1, end) infinite; }
+.fp.room-corridor.lid-open .veil { animation: hall-dim 9s steps(1, end) infinite; }
 @keyframes lamp-flicker {
   0%, 61%, 62.2%, 63.4%, 87%, 88%, 100% { opacity: 1; }
   61.5% { opacity: 0.35; }
@@ -799,6 +803,35 @@
   background: linear-gradient(90deg, #2e2b27 0 2px, #8c8478 2px 5px, #2e2b27 5px 6px, #8c8478 6px 9px, #2e2b27 9px 10px, #8c8478 10px 13px, #2e2b27 13px);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
+/* 走廊的智慧家庭螢幕：深色外框，蓋子掀開後螢幕閃著微弱的雪花 */
+.smart-panel { background: #1b1916; }
+.smart-panel.south {
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 50%, #3a4246, #15191b 80%);
+  box-shadow: inset 0 0 0 4px #111;
+}
+.fp.lid-open .smart-panel.south { animation: tv-snow 0.18s steps(2, end) infinite; }
+@keyframes tv-snow {
+  0% { background-position: 0 0, 0 0; filter: brightness(0.9); }
+  50% { background-position: 0 2px, 0 0; filter: brightness(1.15); }
+  100% { background-position: 0 1px, 0 0; filter: brightness(0.95); }
+}
+/* 蓋子：發黃的白色塑膠，四角有螺絲；上緣是鉸鏈，打開時往上掀 */
+.panel-lid { background: #b3ab98; }
+.panel-lid.south {
+  background:
+    radial-gradient(circle at 5px 5px, #5a5448 0 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 5px) 5px, #5a5448 0 1.5px, transparent 2px),
+    radial-gradient(circle at 5px calc(100% - 5px), #5a5448 0 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), #5a5448 0 1.5px, transparent 2px),
+    linear-gradient(160deg, #cfc7b2, #a49b86);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.lid-prop { transition: rotate 0.8s cubic-bezier(0.3, 0.9, 0.3, 1); }
+.fp.lid-open .lid-prop { rotate: x 100deg; }
+.lid-lock { top: 22px; }
+.fp.lid-open .lid-lock { display: none; }
 .drawer-lock::before {
   content: "";
   position: absolute;

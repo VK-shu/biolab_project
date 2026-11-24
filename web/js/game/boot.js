@@ -329,6 +329,7 @@ function jumpTo(id) {
     clues.push("peephole_p1", "family_photo", "python_manual", "green_charm", "pencil");
   }
   if (order >= 2) {
+    flags.lid = true;
     flags.beat = true;
     clues.push("corridor_note");
   }
