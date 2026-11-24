@@ -5,7 +5,7 @@
  "hold_need_s": 0.65,
  "hold_on": 0.42,
  "hold_off": 0.22,
- "pass_accuracy": 0.85,
+ "pass_accuracy": 0.75,
  "miss_penalty": 1,
  "cues": [
   {
@@ -102,20 +102,13 @@
    "t": 23.253,
    "kind": "tap",
    "early": 0.24,
-   "late": 0.2,
-   "window": 0.24
-  },
-  {
-   "t": 23.616,
-   "kind": "tap",
-   "early": 0.123,
-   "late": 0.236,
-   "window": 0.236
+   "late": 0.4,
+   "window": 0.4
   },
   {
    "t": 24.036,
    "kind": "tap",
-   "early": 0.144,
+   "early": 0.24,
    "late": 0.4,
    "window": 0.4
   },
@@ -214,13 +207,6 @@
    "t": 37.107,
    "kind": "tap",
    "early": 0.24,
-   "late": 0.241,
-   "window": 0.241
-  },
-  {
-   "t": 37.535,
-   "kind": "tap",
-   "early": 0.147,
    "late": 0.4,
    "window": 0.4
   },
@@ -242,13 +228,6 @@
    "t": 41.63,
    "kind": "tap",
    "early": 0.24,
-   "late": 0.226,
-   "window": 0.24
-  },
-  {
-   "t": 42.035,
-   "kind": "tap",
-   "early": 0.139,
    "late": 0.4,
    "window": 0.4
   },
@@ -360,13 +339,6 @@
    "t": 61.037,
    "kind": "tap",
    "early": 0.24,
-   "late": 0.252,
-   "window": 0.252
-  },
-  {
-   "t": 61.483,
-   "kind": "tap",
-   "early": 0.154,
    "late": 0.4,
    "window": 0.4
   },

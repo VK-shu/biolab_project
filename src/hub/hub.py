@@ -31,6 +31,9 @@ from ..signals.clock import now
 
 SOFT_BLINK_RATIO = 0.10      # 輕眨門檻 = 用力眨眼門檻 x 這個比例（下限仍受雜訊與 40 限制）
 
+# 節拍關卡專用的握拳偵測器送出的事件，名稱和一般握拳事件分開，其他關卡不受影響。
+RHYTHM_EVENT_NAMES = {"emg_on": "rhythm_on", "emg_off": "rhythm_off"}
+
 
 @dataclass
 class HubState:
@@ -40,6 +43,8 @@ class HubState:
     emg_level: float = 0.0          # 握力比例（約 0-1）
     emg_active: bool = False        # 目前是否握拳
     emg_hold_s: float = 0.0         # 這次握拳已持續幾秒
+    rhythm_level: float = 0.0       # 節拍關卡專用的握力比例（用校正後的基準；沒校正時同 emg_level）
+    rhythm_active: bool = False     # 節拍關卡專用的握拳狀態
     p_focus: float | None = None    # 0 放鬆 - 1 專注；還沒算出來時是 None
     eeg_poor_signal: int | None = None    # BrainLink 回報的訊號品質，0 最好，200 沒戴好
     attention: int | None = None    # BrainLink 內建的專注度（備用）
@@ -71,6 +76,8 @@ class SignalHub:
 
         self.envelope = None
         self.clench = ClenchDetector()
+        self.clench_rhythm = ClenchDetector()
+        self.rhythm_calibrated = False
         self.blink = BlinkDetector(eeg_source.fs if eeg_source else 512.0)
         self.eeg_state = None
         self.apply_profile(self.profile)
@@ -104,10 +111,23 @@ class SignalHub:
         self.profile = profile
         if self.emg_source:
             self.envelope = EmgEnvelope(self.emg_source.fs)
-            # EMG 獨立使用固定預設參數（不套用校正檔），與 beat-game 分支一致。
+            # 一般關卡的握拳判定：固定預設參數，不套用校正檔。
             self.clench = ClenchDetector(
                 baseline=0.0, mvc=100.0,
                 on_thr=DEFAULT_ON_THR, off_thr=DEFAULT_OFF_THR)
+            # 節拍關卡專用：有 EMG 校正就用校正的放鬆基準、最大握力與門檻，沒有就退回預設（同上）。
+            # 節拍的「放開」門檻與「握拳」門檻相同：只要力道掉到門檻以下，下一下出力就會被當成新的一拍。
+            # 若用一般的遲滯（放開門檻較低），連續兩拍之間沒有完全放鬆時，第二下會和第一下併成一次握拳。
+            e = profile.emg
+            base, mvc = e.get("baseline"), e.get("mvc")
+            self.rhythm_calibrated = base is not None and mvc is not None and float(mvc) > float(base)
+            if self.rhythm_calibrated:
+                on = float(e.get("on_thr", DEFAULT_ON_THR))
+                self.clench_rhythm = ClenchDetector(
+                    baseline=float(base), mvc=float(mvc), on_thr=on, off_thr=on)
+            else:
+                self.clench_rhythm = ClenchDetector(
+                    baseline=0.0, mvc=100.0, on_thr=DEFAULT_ON_THR, off_thr=DEFAULT_ON_THR)
         fs = self.eeg_source.fs if self.eeg_source else 512.0
         hard_thr = profile.blink.get("threshold")
         soft_cal = profile.blink.get("soft_threshold")       # 自然眨眼校正（怪物追擊用）
@@ -175,10 +195,15 @@ class SignalHub:
                         if self._cap_on:
                             self._cap_emg.append(np.array(payload, dtype=float, copy=True))
                     env = self.envelope.process(payload)
-                    self._push(self.clench.process(t, env, self.emg_source.fs))
+                    fs = self.emg_source.fs
+                    self._push(self.clench.process(t, env, fs))
+                    self._push([Event(RHYTHM_EVENT_NAMES.get(ev.type, ev.type), ev.t, ev.data)
+                                for ev in self.clench_rhythm.process(t, env, fs)])
             s.emg_level = self.clench.level
             s.emg_active = self.clench.active
             s.emg_hold_s = self.clench.hold_s
+            s.rhythm_level = self.clench_rhythm.level
+            s.rhythm_active = self.clench_rhythm.active
             self._update_connection("emg", self.emg_source)
         if self.eeg_source:
             for kind, t, payload in self.eeg_source.read():

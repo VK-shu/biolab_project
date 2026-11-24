@@ -330,6 +330,8 @@ kbd {
 .verdict[data-grade="good"] { color: var(--candle); }
 .verdict[data-grade="ok"] { color: var(--paper); }
 .verdict[data-grade="miss"] { color: var(--ash); }
+/* 節拍：提示文字固定字級、不換行、固定高度，誤打的長訊息不會把畫面突然放大或把軌道往下推 */
+.challenge.rhythm .verdict { font-size: 26px; height: 1.5em; min-height: 0; white-space: nowrap; overflow: hidden; }
 
 /* 節拍延遲校正：跟著拍子縮放的圓 */
 .pulse {
