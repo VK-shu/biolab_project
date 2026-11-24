@@ -3,6 +3,7 @@
 type 目前有：
     emg_on        握拳開始        data: level（相對最大握力的比例）
     emg_off       握拳結束        data: duration（握了幾秒）
+    rhythm_on / rhythm_off  同 emg_on / emg_off，但用 EMG 校正的握力基準與門檻，只給節拍關卡用
     blink         一次眨眼        data: strength（峰值 / 閾值）
     double_blink  連續兩次眨眼    data: interval（兩次間隔秒數）
     eeg_state     腦波狀態更新    data: p_focus（0-1，越大越專注；越小越放鬆）

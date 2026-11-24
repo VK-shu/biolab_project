@@ -150,6 +150,9 @@ class Bridge:
             "latency_offset_s": hub.profile.latency.get("offset_s"),
             "emg_on_thr": hub.clench.on_thr,                   # 即時握拳判定實際使用的門檻（固定為預設值）
             "emg_off_thr": hub.clench.off_thr,
+            "rhythm_calibrated": bool(hub.rhythm_calibrated),   # 節拍關卡是否使用 EMG 校正值（否則用預設）
+            "rhythm_on_thr": hub.clench_rhythm.on_thr,
+            "rhythm_off_thr": hub.clench_rhythm.off_thr,
             "eeg_acc": q.get("estimated_acc"),                 # 開局校正估計的放鬆 / 專注準確度（遊戲用來調難度）
             "eeg_idle_focus": idle.get("frac_focus"),          # 睜眼放空時被判成專注的比例（校正有錄才有）
             "eeg_focus_thr": q.get("focus_threshold"),         # 依睜眼放空與專注拉開的個人專注門檻

@@ -23,6 +23,7 @@ DENSE_GAP_S = 0.48     # 連打間隔。要留得下稍晚仍算打中的判定�
 WINDOW_EARLY = 0.24     # 可以早多少
 WINDOW_LATE = 0.40      # 肌電會晚到，晚一點仍算打中
 DENSE_CLEAR_S = 0.50
+MIN_TAP_GAP_S = 0.45   # 兩個單拍起點太近（小於此）就去掉後面那一拍，避免連續的拍擠在一起
 HOLD_COUNT = 3
 HOLD_BEATS = 2
 
@@ -181,8 +182,22 @@ def build_cues(strong: list[float], accents: list[float]) -> list[dict]:
     cues.sort(key=lambda c: c["t"])
     _tag_alignment(cues, strong, accents)
     cues = [c for c in cues if c["kind"] != "tap" or not c.get("off")]
+    cues = _thin_close_taps(cues)
     _assign_windows(cues)
     return cues
+
+
+def _thin_close_taps(cues: list[dict]) -> list[dict]:
+    """與前一個保留下來的判定太近的單拍（間隔 < MIN_TAP_GAP_S）直接去掉。長拍算到它結束的時間。"""
+    kept: list[dict] = []
+    for cue in cues:
+        if cue["kind"] == "tap" and kept:
+            prev = kept[-1]
+            prev_end = prev["t"] + prev.get("dur", 0.0)
+            if cue["t"] - prev_end < MIN_TAP_GAP_S:
+                continue
+        kept.append(cue)
+    return kept
 
 
 def _assign_windows(cues: list[dict]) -> None:
@@ -249,7 +264,7 @@ def main() -> None:
         "hold_need_s": 0.65,
         "hold_on": 0.42,
         "hold_off": 0.22,
-        "pass_accuracy": 0.85,
+        "pass_accuracy": 0.75,
         "miss_penalty": 1,
         "cues": cues,
         "note": "單拍可早 0.24 秒、晚 0.40 秒。連打只放在清楚音效或重音上。完全沒對到拍才倒扣。",

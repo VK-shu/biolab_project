@@ -166,13 +166,13 @@ function runChart(env, cfg, chart, box) {
   function finishChart() {
     if (finished) return;
     finished = true;
-    const passed = judge.hits > 0 && judge.accuracy >= (chart.pass_accuracy ?? 0.85);
+    const passed = judge.hits > 0 && judge.accuracy >= (chart.pass_accuracy ?? 0.75);
     const taps = chart.cues.filter((c) => c.kind === 'tap').length;
     const holds = chart.cues.length - taps;
     env.finish({
       passed,
       rows: [
-        ['淨分', `${judge.net} / ${chart.cues.length}（${Math.round(judge.accuracy * 100)}%，${Math.round((chart.pass_accuracy ?? 0.85) * 100)}% 過關）`],
+        ['淨分', `${judge.net} / ${chart.cues.length}（${Math.round(judge.accuracy * 100)}%，${Math.round((chart.pass_accuracy ?? 0.75) * 100)}% 過關）`],
         ['打中', `${judge.hits}（單拍 ${taps}、長拍 ${holds}）`],
         ['誤打', `${judge.extra} 次，各倒扣 1`],
         ['已扣掉的延遲', ms(env.offsetS)],
