@@ -41,9 +41,11 @@ class BlinkDetector:
     def __init__(self, fs: float = EEG_FS, threshold: float | None = None, polarity: int = 0,
                  k: float = 8.0, min_threshold: float = 40.0, min_dur_s: float = 0.03,
                  max_dur_s: float = 0.5, rebound_s: float = 0.3,
-                 double_min_s: float = 0.12, double_max_s: float = 0.6):
+                 double_min_s: float = 0.12, double_max_s: float = 0.6,
+                 hard_threshold: float | None = None):
         self.fs = fs
         self.fixed_threshold = threshold
+        self.hard_threshold = hard_threshold
         self.polarity = int(polarity)
         self.k = k
         self.min_threshold = min_threshold
@@ -117,17 +119,18 @@ class BlinkDetector:
                     duration = t - self._start_t
                     self._in_pulse = False
                     if self.min_dur_s <= duration <= self.max_dur_s:
-                        events.extend(self._emit(self._peak_t, self._peak / thr, duration, self._pulse_sign))
+                        hard_thr = self.hard_threshold if self.hard_threshold is not None else thr
+                        events.extend(self._emit(self._peak_t, self._peak / thr, duration, self._pulse_sign, self._peak >= hard_thr))
                 elif t - self._start_t > 2.0:        # 卡在高位太久：當成雜訊，重新開始
                     self._in_pulse = False
         return events
 
-    def _emit(self, t: float, strength: float, duration: float, sign: int) -> list[Event]:
+    def _emit(self, t: float, strength: float, duration: float, sign: int, hard: bool = True) -> list[Event]:
         prev = self._last_blink_t
         if (self.polarity == 0 and prev is not None and sign != self._last_sign
                 and t - prev < self.rebound_s):
             return []                                # 同一次眨眼的反向回彈
-        out = [Event("blink", t, {"strength": float(strength), "duration": float(duration)})]
+        out = [Event("blink", t, {"strength": float(strength), "duration": float(duration), "hard": bool(hard)})]
         if (prev is not None and not self._last_was_paired
                 and self.double_min_s <= t - prev <= self.double_max_s):
             out.append(Event("double_blink", t, {"interval": float(t - prev)}))

@@ -46,7 +46,8 @@ from pathlib import Path
 import numpy as np
 
 from ..calibration.profile import Profile
-from ..calibration.routines import calibrate_blink, calibrate_eeg, calibrate_emg
+from ..calibration.routines import (calibrate_blink, calibrate_blink_soft, calibrate_eeg, calibrate_emg,
+                                    check_eeg_states)
 from ..config import PROFILE_DIR, ROOT
 from ..signals.clock import now
 from ..tools.common import add_device_args, build_hub
@@ -147,9 +148,14 @@ class Bridge:
             "sim_eeg": self._sim_eeg() is not None,
             "profile": hub.profile.name if (hub.profile.emg or hub.profile.eeg) else None,
             "latency_offset_s": hub.profile.latency.get("offset_s"),
+            "emg_on_thr": hub.clench.on_thr,                   # 即時握拳判定實際使用的門檻（固定為預設值）
+            "emg_off_thr": hub.clench.off_thr,
             "eeg_acc": q.get("estimated_acc"),                 # 開局校正估計的放鬆 / 專注準確度（遊戲用來調難度）
             "eeg_idle_focus": idle.get("frac_focus"),          # 睜眼放空時被判成專注的比例（校正有錄才有）
+            "eeg_focus_thr": q.get("focus_threshold"),         # 依睜眼放空與專注拉開的個人專注門檻
+            "eeg_relax_thr": q.get("relax_threshold"),         # 依閉眼放鬆算出的個人放鬆門檻
             "blink_calibrated": bool(hub.profile.blink.get("threshold")),
+            "blink_soft_calibrated": bool(hub.profile.blink.get("soft_threshold")),   # 有做自然眨眼校正（怪物追擊用）
             "log": self.log.path.name if self.log else None,
             "now": now(),
         }
@@ -233,8 +239,8 @@ class Bridge:
         if not self._cal:
             raise ValueError("請先開始校正")
         part = str(body.get("part") or "")
-        kind = {"emg_rest": "emg", "emg_grip": "emg", "blink_rest": "eeg", "blink": "eeg",
-                "eeg_relax": "eeg", "eeg_focus": "eeg"}.get(part)
+        kind = {"emg_rest": "emg", "emg_grip": "emg", "blink_rest": "eeg", "blink": "eeg", "blink_soft": "eeg",
+                "eeg_relax": "eeg", "eeg_idle": "eeg", "eeg_focus": "eeg"}.get(part)
         if kind is None:
             raise ValueError("不認得的校正步驟")
         seconds = float(body.get("seconds", 5))
@@ -275,11 +281,38 @@ class Bridge:
             profile.emg = calibrate_emg(chunks["emg_rest"], chunks["emg_grip"], hub.emg_source.fs)
             warnings.extend(profile.emg.get("warnings") or [])
         if "blink_rest" in chunks and "blink" in chunks:
-            profile.blink = calibrate_blink(chunks["blink_rest"], chunks["blink"], 5, hub.eeg_source.fs)
+            soft_keep = {k: v for k, v in profile.blink.items() if k.startswith("soft_")}   # 重測用力眨眼時保留自然眨眼的校正
+            profile.blink = {**calibrate_blink(chunks["blink_rest"], chunks["blink"], 5, hub.eeg_source.fs), **soft_keep}
             warnings.extend(profile.blink.get("warnings") or [])
+        if "blink_soft" in chunks:
+            # 自然眨眼：可單獨重測。用已有的用力眨眼校正（若有）提供方向與上限，沒有就由這段錄音自己估計。
+            b = profile.blink
+            soft = calibrate_blink_soft(
+                chunks["blink_soft"], 5, hub.eeg_source.fs,
+                sigma=b.get("sigma"), polarity=b.get("polarity") or None, hard_threshold=b.get("threshold"))
+            warnings.extend(soft.pop("soft_warnings") or [])
+            profile.blink = {**b, **soft}
         if "eeg_relax" in chunks and "eeg_focus" in chunks:
             profile.eeg = calibrate_eeg(chunks["eeg_relax"], chunks["eeg_focus"], hub.population_model, hub.eeg_source.fs)
             warnings.extend(profile.eeg.get("warnings") or [])
+            if "eeg_idle" in chunks:
+                sc = check_eeg_states(
+                    {"relax": chunks["eeg_relax"], "idle": chunks["eeg_idle"], "focus": chunks["eeg_focus"]},
+                    profile.eeg, hub.eeg_source.fs, threshold=0.72,
+                )
+                profile.eeg["state_check"] = sc
+                warnings.extend(sc.get("warnings") or [])
+                idle_m = (sc.get("idle") or {}).get("mean")
+                focus_m = (sc.get("focus") or {}).get("mean")
+                relax_m = (sc.get("relax") or {}).get("mean")
+                if isinstance(idle_m, float) and isinstance(focus_m, float):
+                    raw_thr = ((idle_m + focus_m) * 0.5 + 0.04) if focus_m > idle_m + 0.04 else max(0.72, idle_m + 0.08)
+                    profile.eeg["focus_threshold"] = round(float(np.clip(raw_thr, 0.72, 0.90)), 3)
+                if isinstance(relax_m, float):
+                    profile.eeg["relax_threshold"] = round(float(np.clip(relax_m + 0.12, 0.30, 0.50)), 3)
+            else:
+                profile.eeg.setdefault("focus_threshold", 0.72)
+                profile.eeg.setdefault("relax_threshold", 0.45)
         if not any(profile.__dict__[k] for k in ("emg", "blink", "eeg")):
             raise ValueError("沒有錄到可以計算的步驟")
         path = profile.save(PROFILE_DIR / f"{name}.json")
@@ -287,7 +320,13 @@ class Bridge:
         self.profile_path = path
         self.save_profile = True
         self._cal = None
-        return {"ok": True, "saved": name, "warnings": warnings}
+        return {
+            "ok": True,
+            "saved": name,
+            "warnings": warnings,
+            "eeg_focus_thr": profile.eeg.get("focus_threshold"),
+            "info": self.info(),
+        }
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -446,6 +485,13 @@ def main() -> None:
     ap.add_argument("--verbose", action="store_true", help="印出每一個網頁請求")
     ap.add_argument("--no-log", action="store_true", help="不要寫紀錄檔（預設寫到 data/logs/）")
     args = ap.parse_args()
+
+    # 實機模式沒指定 --profile 時，若 data/profiles/ 已有校正檔，自動載入最新一份
+    if not args.sim and not args.profile and PROFILE_DIR.exists():
+        profiles = sorted(PROFILE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if profiles:
+            args.profile = str(profiles[0])
+            print(f"[校正檔] 自動載入最近校正檔：{profiles[0].stem}")
 
     # 模擬時用可以即時控制的合成腦波，並關掉自動握拳，全部交給網頁上的鍵盤
     hub = build_hub(args, synth_eeg=True)

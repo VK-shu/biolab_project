@@ -23,10 +23,13 @@ import numpy as np
 from ..calibration.profile import Profile
 from ..processing.blink import BlinkDetector
 from ..processing.eeg_state import EegStateEstimator, LinearModel
-from ..processing.emg import ClenchDetector, EmgEnvelope
+from ..processing.emg import DEFAULT_OFF_THR, DEFAULT_ON_THR, ClenchDetector, EmgEnvelope
 from ..signals.base import Source
 from .events import Event
 from ..signals.clock import now
+
+
+SOFT_BLINK_RATIO = 0.10      # 輕眨門檻 = 用力眨眼門檻 x 這個比例（下限仍受雜訊與 40 限制）
 
 
 @dataclass
@@ -101,13 +104,30 @@ class SignalHub:
         self.profile = profile
         if self.emg_source:
             self.envelope = EmgEnvelope(self.emg_source.fs)
-            e = profile.emg
+            # EMG 獨立使用固定預設參數（不套用校正檔），與 beat-game 分支一致。
             self.clench = ClenchDetector(
-                baseline=e.get("baseline", 0.0), mvc=e.get("mvc", 100.0),
-                on_thr=e.get("on_thr", 0.25), off_thr=e.get("off_thr", 0.15))
+                baseline=0.0, mvc=100.0,
+                on_thr=DEFAULT_ON_THR, off_thr=DEFAULT_OFF_THR)
         fs = self.eeg_source.fs if self.eeg_source else 512.0
-        self.blink = BlinkDetector(fs, threshold=profile.blink.get("threshold"),
-                                   polarity=profile.blink.get("polarity", 0))
+        hard_thr = profile.blink.get("threshold")
+        soft_cal = profile.blink.get("soft_threshold")       # 自然眨眼校正（怪物追擊用）
+        if hard_thr is not None:
+            # 一般眨眼 → 怪物追擊用：有做自然眨眼校正就用校正值，沒有就用預設（用力眨眼門檻的 10%，
+            # 且高於靜息雜訊 8 倍；若太敏感把 SOFT_BLINK_RATIO 調高）。
+            # 密碼鎖則要求達到校正的用力眨眼門檻（hard=True）。
+            sigma = float(profile.blink.get("sigma", 0.0))
+            default_soft = max(8.0 * sigma, float(hard_thr) * SOFT_BLINK_RATIO, 40.0)
+            soft_thr = min(float(hard_thr), float(soft_cal) if soft_cal else default_soft)
+            self.blink = BlinkDetector(fs, threshold=soft_thr, hard_threshold=float(hard_thr),
+                                       polarity=profile.blink.get("polarity", 0))
+        elif soft_cal:
+            # 只做了自然眨眼：用它當一般眨眼門檻；用力眨眼門檻先估成自然眨眼典型峰值的 2 倍
+            typical = float(profile.blink.get("soft_typical_peak") or 0.0)
+            hard_guess = max(2.0 * typical, 2.5 * float(soft_cal))
+            self.blink = BlinkDetector(fs, threshold=float(soft_cal), hard_threshold=hard_guess,
+                                       polarity=profile.blink.get("soft_polarity", 0))
+        else:
+            self.blink = BlinkDetector(fs, threshold=None, polarity=profile.blink.get("polarity", 0))
         self.eeg_state = None
         if self.eeg_source is not None:
             q = profile.eeg

@@ -41,6 +41,10 @@
 .cal-steps { margin: 0; padding: 0; list-style: none; color: var(--bone); font-family: var(--sans); font-size: 15px; }
 .cal-steps li { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
 .cal-steps li.now { color: var(--candle); }
+.cal-pick { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; color: var(--bone); font-family: var(--sans); font-size: 14px; }
+.cal-pick-item { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.cal-pick-item input { accent-color: var(--candle); }
+.cal-pick-item input:disabled + span { opacity: 0.6; }
 .cal-steps .mark {
   width: 1.15em;
   height: 1.15em;
@@ -52,6 +56,43 @@
 .cal-steps li.done .mark { background: var(--paper); color: var(--ink); }
 .cal-steps li.done .mark::before { content: "✓"; font-weight: 700; line-height: 1; }
 .cal-live { min-height: 3em; margin: 0; color: var(--candle); font-family: var(--sans); }
+.cal-target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  color: var(--ash);
+  font-family: var(--sans);
+  font-size: 13px;
+}
+.cal-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ff2a1a;
+  box-shadow: 0 0 14px 5px rgba(255, 42, 26, 0.85);
+}
+.gaze-dot {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 5;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: #d9261c;
+  box-shadow: 0 0 12px 4px rgba(217, 38, 28, 0.75);
+  pointer-events: none;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.gaze-dot.hot {
+  transform: scale(1.35);
+  background: #ff4536;
+  box-shadow: 0 0 22px 8px rgba(255, 69, 54, 0.95);
+}
 
 .menu-panel.wide { max-width: 460px; }
 
@@ -343,7 +384,8 @@
 }
 .meter { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
 .meter span { width: 7em; color: var(--ash); font-family: var(--sans); font-size: 12px; letter-spacing: 0.06em; white-space: nowrap; }
-.meter i { flex: 1; height: 6px; background: rgba(233, 223, 203, 0.14); }
+.meter i { position: relative; flex: 1; height: 6px; background: rgba(233, 223, 203, 0.14); }
+.meter u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #ff7a5c; text-decoration: none; }
 .meter b { display: block; height: 100%; width: 0; background: var(--bone); }
 .meter.hot span { color: var(--candle); }
 .meter.hot b { background: var(--candle); box-shadow: 0 0 8px var(--candle); }
@@ -400,6 +442,13 @@
 .sheet-body { overflow: auto; min-height: 0; }
 .sheet h2 { margin: 0 0 10px; letter-spacing: 0.2em; font-size: 22px; }
 .sheet-note { margin: 0 0 10px; font-family: var(--sans); font-size: 14px; line-height: 1.6; color: var(--bone); }
+.py-entry { margin: 0 0 12px; padding: 8px 10px; border-left: 2px solid rgba(233, 223, 203, 0.25); }
+.py-entry b { display: block; margin-bottom: 4px; color: var(--paper); font-family: var(--sans); font-size: 13px; letter-spacing: 0.08em; }
+.py-entry p { margin: 4px 0 0; color: var(--ash); font-family: var(--sans); font-size: 13px; line-height: 1.55; }
+.py-code, .py-out { margin: 0; padding: 6px 8px; font-family: Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.py-code { background: rgba(0, 0, 0, 0.45); color: var(--bone); }
+.py-out { background: rgba(0, 0, 0, 0.25); color: #7cd4a6; }
+.py-entry p.py-hint { margin-top: 6px; color: #ff7a5c; font-style: italic; }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
 .sheet-actions .btn { margin: 0; }
 .eye {

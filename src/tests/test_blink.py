@@ -67,3 +67,30 @@ def test_calibrate_blink():
     assert inverted["polarity"] == -cal["polarity"] and inverted["detected"] == 5
     weak = add_blinks(background(10, seed=4), [2.0, 5.0], amp=350.0)
     assert calibrate_blink(rest, weak, 5, FS)["warnings"]
+
+def test_calibrate_blink_soft_standalone_and_in_hub():
+    from src.calibration.profile import Profile
+    from src.calibration.routines import calibrate_blink_soft
+    from src.hub.hub import SignalHub
+    from src.signals.sim import SimEegSource
+
+    soft = add_blinks(background(12, seed=5), [2.0, 4.0, 6.0, 8.0, 10.0], amp=120.0)    # 輕輕眨：振幅小
+    cal = calibrate_blink_soft(soft, 5, FS)                                  # 不需要先做用力眨眼
+    assert cal["soft_detected"] == 5 and not cal["soft_warnings"]
+    inverted = calibrate_blink_soft(-soft, 5, FS)
+    assert inverted["soft_polarity"] == -cal["soft_polarity"] and inverted["soft_detected"] == 5
+    capped = calibrate_blink_soft(soft, 5, FS, hard_threshold=100.0)         # 不會超過用力門檻的 65%
+    assert capped["soft_threshold"] <= 65.0
+
+    # 只有自然眨眼的校正檔：hub 用它當一般眨眼門檻
+    prof = Profile(blink={**cal})
+    hub = SignalHub(eeg_source=SimEegSource(), profile=prof)
+    assert hub.blink.fixed_threshold == cal["soft_threshold"]
+    events = run(hub.blink, add_blinks(background(15, seed=6), [3.0, 6.0, 9.0], amp=120.0))
+    assert sum(e.type == "blink" for e in events) == 3
+
+    # 同時有用力眨眼校正：一般眨眼用自然眨眼門檻，且不超過用力門檻；沒做自然校正則用預設比例
+    both = Profile(blink={"threshold": 1000.0, "polarity": cal["soft_polarity"], "sigma": 9.0, "soft_threshold": 120.0})
+    assert SignalHub(eeg_source=SimEegSource(), profile=both).blink.fixed_threshold == 120.0
+    default = Profile(blink={"threshold": 1000.0, "polarity": cal["soft_polarity"], "sigma": 9.0})
+    assert SignalHub(eeg_source=SimEegSource(), profile=default).blink.fixed_threshold == 100.0

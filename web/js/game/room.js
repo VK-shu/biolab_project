@@ -2,13 +2,13 @@
 // 模擬與實機同一套判斷；模擬用 F／R／空白，實機走 EMG／EEG／眨眼事件。
 
 import { writeSave } from "./save.js";
-import { LEVELS, roomTitle as titleOf } from "./levels/registry.js";
+import { FLOW, LEVELS, roomTitle as titleOf } from "./levels/registry.js";
 import * as bedroom from "./levels/01_bedroom/index.js";
 import * as rhythm from "./levels/02_rhythm/index.js";
 import * as chase from "./levels/03_chase/index.js";
 import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
-import { CLUES, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
+import { CLUES, PYTHON_MANUAL, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
 import {
   EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
 } from "./shared/space.js";
@@ -61,6 +61,9 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const omen = document.createElement("p");
   omen.className = "omen";
   omen.textContent = "握緊拳頭，戰勝恐懼";
+  const gazeDot = document.createElement("span");
+  gazeDot.className = "gaze-dot";
+  gazeDot.hidden = true;
   const prompt = document.createElement("p");
   prompt.className = "fp-prompt";
   const act = document.createElement("button");
@@ -149,7 +152,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   zoomInBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom + 0.2); });
   zoomResetBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(1); });
 
-  root.replaceChildren(view, omen, cross, prompt, task, act, sheet, sig, hud, panel, zoomBar);
+  root.replaceChildren(view, omen, gazeDot, cross, prompt, task, act, sheet, sig, hud, panel, zoomBar);
 
   const pose = {
     x: save.x ?? spec.arrive.x,
@@ -188,14 +191,18 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   let blinkFlashTimer = null;
   if (source?.on) {
     // 眨眼事件（實機與模擬共用）：
-    //   1. 密碼鎖開啟時：切換目前選擇的密碼位數
-    //   2. 客廳追擊時：怪物靠近一步，累積到上限就被殺
-    dropSig.push(source.on("blink", () => {
+    //   1. 密碼鎖開啟時：需「用力眨眼」（hard=true）才切換位數，避免思考時輕眨誤切
+    //   2. 客廳追擊時：一般眨眼就會讓怪物靠近一步，累積到上限就被殺
+    dropSig.push(source.on("blink", (ev) => {
       blinkTag.classList.add("flash");
       clearTimeout(blinkFlashTimer);
       blinkFlashTimer = setTimeout(() => blinkTag.classList.remove("flash"), 360);
       if (menuOpen || overlayBusy) return;
       if (sheetKind === "stand" || sheetKind === "drawer") {
+        if (!source?.sim?.eeg && ev?.data?.hard === false) {
+          updateDialStatus(`偵測到輕眨（用力眨眼才切換位數，目前第 ${ui.activeDigit + 1} 位）`);
+          return;
+        }
         ui.activeDigit = (ui.activeDigit + 1) % ui.digits.length;
         syncDialDom();
         tone(660, 0.06, "sine", 0.03);
@@ -389,6 +396,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.classList.toggle("lit", roomId === "bedroom" && flags.lit);
     view.classList.toggle("open", roomId === "bedroom" && flags.door);
     omen.style.opacity = roomId === "bedroom" && !flags.lit ? String(mood.ink) : "0";
+    gazeDot.hidden = !(roomId === "bedroom" && !flags.read && !menuOpen && !sheetKind);
+    gazeDot.classList.toggle("hot", focusing);
     if (roomId === "bedroom") clock.hidden = !flags.lit;
     const heldItems = [];
     if (flags.photo) heldItems.push("全家福");
@@ -435,6 +444,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   function paintSense(live, target) {
     eegMeter.fill.style.width = live.eegOn && live.hasP ? `${Math.round(live.p * 100)}%` : "0%";
     emgMeter.fill.style.width = live.emgOn ? `${Math.round(live.level * 100)}%` : "0%";
+    // 刻線 = 目前實際使用的專注門檻（校正後的個人門檻；沒校正才是預設）
+    eegMeter.tick.hidden = !live.eegOn;
+    eegMeter.tick.style.left = `${Math.round(live.focusThr * 100)}%`;
+    eegMeter.tick.title = `專注門檻 ${Math.round(live.focusThr * 100)}%${live.focusCalibrated ? "（校正）" : "（預設）"}`;
     eegMeter.row.classList.toggle("hot", live.focusing);
     eegMeter.row.classList.toggle("calm", live.relaxing);
     eegMeter.row.classList.toggle("off", !live.eegOn);
@@ -517,6 +530,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         mood.rhythm = "";
         announced = "";
       },
+      onSkip() {
+        rhythmSession = null;
+        quickPass();
+      },
     });
   }
 
@@ -575,6 +592,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   function openClueDetail(id, fromBag = false, onBack = null) {
     const clue = clueOf(id);
     if (!clue) return;
+    if (id === "python_manual") { renderManual(fromBag ? true : null); return; }
     collectClue(id);
     sheetKind = "clue";
     sheet.hidden = false;
@@ -705,11 +723,49 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     );
   }
   function renderDesk() {
-    const titleText = sheetKind === "wardrobe" ? "衣櫃" : "書桌";
-    const body = sheetKind === "wardrobe"
-      ? "兩扇門關死。縫裡夾著一角黃紙，抽不出來。"
-      : "螢幕是黑的，插座完全沒電。手機也按不亮。";
-    fillSheet([head(titleText), note(body)], [press("放下", closeSheet)]);
+    if (sheetKind === "wardrobe") {
+      fillSheet([head("衣櫃"), note("兩扇門關死。縫裡夾著一角黃紙，抽不出來。")], [press("放下", closeSheet)]);
+      return;
+    }
+    fillSheet(
+      [head("書桌"), note("螢幕是黑的，插座完全沒電。鍵盤旁壓著一本舊的 Python 手冊，內頁折了一角。")],
+      [press(clues.has("python_manual") ? "再翻 Python 手冊" : "翻開 Python 手冊", () => renderManual(null)), press("放下", closeSheet)],
+    );
+  }
+  // Python 手冊：教幾條語法，折角那頁是密碼切片的提示。從書桌開啟可返回書桌，從背包開啟可返回背包。
+  function renderManual(fromBag) {
+    collectClue("python_manual");
+    sheetKind = fromBag === null ? "desk" : "clue";
+    sheet.hidden = false;
+    announced = "";
+    const bits = [head("Python 手冊"), note("入門語法。方格是範例，箭頭後面是執行結果。")];
+    for (const item of PYTHON_MANUAL) {
+      const box = document.createElement("div");
+      box.className = "py-entry";
+      const title = document.createElement("b");
+      title.textContent = item.title;
+      const code = document.createElement("pre");
+      code.className = "py-code";
+      code.textContent = item.code;
+      const out = document.createElement("pre");
+      out.className = "py-out";
+      out.textContent = `→ ${item.out.replace(/\n/g, "\n   ")}`;
+      const desc = document.createElement("p");
+      desc.textContent = item.note;
+      box.append(title, code, out, desc);
+      if (item.hint) {
+        const hint = document.createElement("p");
+        hint.className = "py-hint";
+        hint.textContent = item.hint;
+        box.append(hint);
+      }
+      bits.push(box);
+    }
+    const buttons = [];
+    if (fromBag) buttons.push(press("返回背包", openBag));
+    else buttons.push(press("返回書桌", () => openSheet("desk")));
+    buttons.push(press("關閉", closeSheet));
+    fillSheet(bits, buttons);
   }
   function tryLock() {
     if (ui.digits.join("") === "260") {
@@ -748,8 +804,41 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     return eye;
   }
 
+  // 開發用快速通關（按 P，任何狀態都可用）：直接通過目前關卡並進下一關；
+  // 最後一關（大門）直接進結局（線索齊全為好結局，否則為普通結局）。
+  function quickPass() {
+    if (leaving) return;
+    if (menuOpen) setMenu(false);
+    if (sheetKind) closeSheet();
+    if (rhythmSession) { rhythmSession.stop(); rhythmSession = null; }
+    overlayBusy = false;
+    held.clear();
+    leaving = true;
+    if (roomId === "bedroom") {
+      Object.assign(flags, { read: true, lit: true, charm: true, seen: true, stuck: true, door: true });
+    } else if (roomId === "corridor") {
+      flags.beat = true;
+      mood.rhythm = "done";
+    } else if (roomId === "parlor") {
+      flags.hid = true;
+      mood.passed = true;
+      mood.caught = false;
+    } else if (roomId === "altar") {
+      const kind = hasGoodEndingClues([...clues]) ? "good" : "normal";
+      onEnter(snapshot({ roomId: "ending", ending: kind }));
+      return;
+    }
+    const nextId = FLOW[FLOW.indexOf(roomId) + 1] || "altar";
+    onEnter(snapshot({ roomId: nextId, ...LEVELS[nextId].meta.arrive }));
+  }
+
   function onKey(e) {
     const k = e.key.toLowerCase();
+    if (k === "p" && e.type === "keydown" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      quickPass();
+      return;
+    }
     if (k === "escape") {
       e.preventDefault();
       if (sheetKind) closeSheet();
@@ -937,9 +1026,11 @@ function meter(label) {
   name.textContent = label;
   const track = document.createElement("i");
   const fill = document.createElement("b");
-  track.append(fill);
+  const tick = document.createElement("u");     // 判定門檻的刻線（只有腦波條會用到）
+  tick.hidden = true;
+  track.append(fill, tick);
   row.append(name, track);
-  return { row, fill, name };
+  return { row, fill, name, tick };
 }
 function button(text) {
   const node = document.createElement("button");

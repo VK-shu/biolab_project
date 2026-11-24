@@ -48,6 +48,11 @@ def envelope_offline(x: np.ndarray, fs: float = EMG_FS, **kwargs) -> np.ndarray:
     return EmgEnvelope(fs, **kwargs).process(x)
 
 
+# 即時握拳判定的預設門檻（握力比例）。遊戲一律使用這組值，不套用校正寫入的門檻。
+DEFAULT_ON_THR = 0.25
+DEFAULT_OFF_THR = 0.15
+
+
 class ClenchDetector:
     """把包絡線換成 0-1 的握力比例，並用兩個閾值（遲滯）判斷握拳開始與結束。
 
@@ -56,8 +61,8 @@ class ClenchDetector:
     level 高於 on_thr 並維持 min_on_s -> emg_on；低於 off_thr 並維持 min_off_s -> emg_off。
     """
 
-    def __init__(self, baseline: float = 0.0, mvc: float = 1.0, on_thr: float = 0.25,
-                 off_thr: float = 0.15, min_on_s: float = 0.02, min_off_s: float = 0.06):
+    def __init__(self, baseline: float = 0.0, mvc: float = 1.0, on_thr: float = DEFAULT_ON_THR,
+                 off_thr: float = DEFAULT_OFF_THR, min_on_s: float = 0.02, min_off_s: float = 0.06):
         self.baseline = baseline
         self.mvc = mvc
         self.on_thr = on_thr

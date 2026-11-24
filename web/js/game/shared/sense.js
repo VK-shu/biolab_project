@@ -7,16 +7,22 @@ export function readSense(source, askedFocus, menuOpen, sigState = { emg: false,
   const rawP = typeof st.p_focus === "number" ? st.p_focus : (typeof sigState.p === "number" ? sigState.p : null);
   const hasP = rawP !== null;
   const p = hasP ? rawP : 0;
+  const focusThr = typeof source?.info?.eeg_focus_thr === "number" ? source.info.eeg_focus_thr : 0.72;
+  const relaxThr = typeof source?.info?.eeg_relax_thr === "number" ? source.info.eeg_relax_thr : 0.45;
+  const emgOnThr = typeof source?.info?.emg_on_thr === "number" ? source.info.emg_on_thr : 0.42;
   const level = Math.max(0, Math.min(1, st.emg_level || 0));
-  const holding = !!st.emg_active || !!sigState.emg || (st.emg_hold_s || 0) >= 0.05 || level >= 0.42;
+  const holding = !!st.emg_active || !!sigState.emg || (st.emg_hold_s || 0) >= 0.05 || level >= emgOnThr;
   return {
     eegOn,
     emgOn,
     hasP,
     p,
+    focusThr,
+    focusCalibrated: typeof source?.info?.eeg_focus_thr === "number",
+    relaxThr,
     level,
-    focusing: !!(askedFocus && eegOn && hasP && p >= 0.55),
-    relaxing: !!(askedFocus && eegOn && hasP && p < 0.35),
+    focusing: !!(askedFocus && eegOn && hasP && p >= focusThr),
+    relaxing: !!(askedFocus && eegOn && hasP && p <= relaxThr),
     gripping: !!(emgOn && !menuOpen && holding),
   };
 }

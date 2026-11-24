@@ -21,6 +21,13 @@ export const CLUES = [
     audio: "/assets/audio/l1_photo.mp3",
   },
   {
+    id: "python_manual",
+    level: "第一關 · 臥室",
+    title: "Python 手冊",
+    summary: "書桌上的舊手冊，折角處寫著 password[3:6]。",
+    text: "爸媽逼我讀的 Python 入門手冊。內頁折了一角，有人用紅筆在切片那一頁寫了批註。",
+  },
+  {
     id: "green_charm",
     level: "第一關 · 臥室",
     title: "綠色符紙（开）",
@@ -64,6 +71,23 @@ export const CLUES = [
     text: "玄關桌邊留下的錄音裝置。之後放入正式錄音檔後，點開即可直接播放父母留下的真相。",
     image: "/assets/clues/l4_record.png",
     audio: "/assets/audio/l4_record.mp3",
+  },
+];
+
+// 書桌上的 Python 手冊內容：教幾條基本語法，最後一條是密碼切片的提示。
+// code：要顯示的程式碼；out：執行結果；note：說明；hint：紅筆批註（提示）。
+export const PYTHON_MANUAL = [
+  { title: "1. 印出文字", code: 'print("hi")', out: "hi", note: "print() 會把括號裡的東西顯示出來。" },
+  { title: "2. 變數", code: "a = 5\na + 2", out: "7", note: "用 = 把值存進名字裡，之後可以拿來算。" },
+  { title: "3. 長度", code: 'len("pyth")', out: "4", note: "len() 回傳有幾個字。" },
+  { title: "4. 索引（從 0 數起）", code: 's = "ABCDEF"\ns[0]\ns[2]', out: '"A"\n"C"', note: "第一個字是第 0 位，不是第 1 位。" },
+  { title: "5. 切片 s[a:b]", code: 's = "ABCDEF"\ns[1:3]', out: '"BC"', note: "從第 a 位取到第 b−1 位，「不含」第 b 位。取出 b − a 個字。" },
+  {
+    title: "6. 折角那頁",
+    code: 'password = "12345678"\npassword[3:6]',
+    out: '"456"',
+    note: "從第 3 位開始，到第 5 位為止，共 3 個字。切片就是從一長串裡剪下一小段。",
+    hint: "（紅筆）密碼也是從一長串數字裡「切」出來的？冒號兩邊的數字要從哪來——鬧鐘上也有一個冒號。",
   },
 ];
 

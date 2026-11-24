@@ -69,7 +69,7 @@ export function line(flags, mood, spot, focusing, source) {
   const emgOn = !!(source?.state?.emg_connected || source?.sim?.emg);
   if (!flags.read) {
     if (!eegOn) return "伸手不見五指。腦波沒有接上，字浮不出來。";
-    return focusing ? "字慢慢清楚。" : "伸手不見五指。看著眼前，把注意力放上來。";
+    return focusing ? "盯住紅點，字慢慢清楚。" : "伸手不見五指。盯著正中央的紅點，把注意力集中上去。";
   }
   if (!flags.lit) {
     if (!emgOn) return "字已經清楚。肌電沒有接上，握不住。";
@@ -83,7 +83,7 @@ export function line(flags, mood, spot, focusing, source) {
   }
   if (spot === "window") return flags.photo ? "黑布底下的全家福已經在口袋裡。" : "黑布下緣翹起來。可以掀開。";
   if (spot === "stand") return flags.charm ? "抽屜已經開過。" : "床頭櫃上鎖著。鬧鐘停在 02:05。";
-  if (spot === "desk") return "電腦和插座都是死的。";
+  if (spot === "desk") return "電腦和插座都是死的。鍵盤旁壓著一本 Python 手冊。";
   if (spot === "wardrobe") return "衣櫃門縫夾著一角黃紙。";
   return "床在左側，門在床尾。窗戶被黑布封死。";
 }

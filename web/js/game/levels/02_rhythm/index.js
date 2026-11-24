@@ -11,6 +11,32 @@ import { HALF, M, face, shell } from "../../shared/space.js";
 const CHART_URL = "/rhythm/beats.json";
 const AUDIO_URL = "/rhythm/track";
 
+// 實機 EMG 的固定補償（秒）：包絡線濾波加上藍牙傳輸，使 emg_on 比實際出力晚一點。
+// 以模擬量到的偵測延遲約 20～30 毫秒為準；結果畫面會顯示平均偏差，據此微調這個值（偏晚就調大）。
+const EMG_LAG_S = 0.03;
+
+// 單拍判定窗在譜上原本是「早 0.24 / 晚 0.40 秒」。這裡再微調：早的收緊、晚的放寬。
+// 放寬後的「晚」不會超過下一拍的「早」起點，以免兩拍的判定窗重疊。
+const EARLY_SCALE = 0.7;
+const LATE_SCALE = 1.3;
+function reshapeWindows(chart) {
+  const cues = chart.cues;
+  const base = cues.map((c) => ({ e: c.early ?? c.window ?? chart.window_s, l: c.late ?? c.window ?? chart.window_s }));
+  cues.forEach((cue, i) => {
+    if (cue.kind !== "tap") return;
+    const early = base[i].e * EARLY_SCALE;
+    let late = base[i].l * LATE_SCALE;
+    const next = cues[i + 1];
+    if (next) {
+      const nextEarly = next.kind === "tap" ? base[i + 1].e * EARLY_SCALE : 0.15;
+      late = Math.min(late, Math.max(base[i].l, next.t - cue.t - nextEarly - 0.05));
+    }
+    cue.early = Math.round(early * 1000) / 1000;
+    cue.late = Math.round(late * 1000) / 1000;
+    cue.window = Math.max(cue.early, cue.late);
+  });
+}
+
 export const meta = {
   id: "corridor",
   folder: "02_rhythm",
@@ -58,19 +84,6 @@ export function line(flags, mood) {
 
 export function senseNeed(flags, mood) {
   return { eeg: false, emg: !flags.beat || mood.rhythm === "play" };
-}
-
-// 與 web/js/main.js 相同的延遲來源：連到電腦端就用電腦端的校正值，否則用瀏覽器記住的值。
-const OFFSET_KEY = "biolab.local_sim.latency_offset_s";
-function latencyOffset(source) {
-  const fromHub = source?.info?.latency_offset_s;
-  if (typeof fromHub === "number") return fromHub;
-  try {
-    const v = parseFloat(localStorage.getItem(OFFSET_KEY));
-    return Number.isFinite(v) ? v : 0;
-  } catch {
-    return 0;
-  }
 }
 
 // 判定邏輯與 rhythm_game/web/app.js 的 Judge 相同。
@@ -155,9 +168,10 @@ class Judge {
  * 在走廊畫面上蓋一層音樂盒遊戲。過關呼叫 onPass；離開呼叫 onLeave；兩者都會先把覆蓋層收掉。
  * 回傳 { stop }，房間離開時要呼叫。
  */
-export function openRhythm(host, source, { onPass, onLeave }) {
-  const sim = !!source?.sim;
-  const offsetS = latencyOffset(source);
+export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
+  const sim = !!source?.sim?.emg;
+  // 固定參數，不套用校正檔：模擬（鍵盤）不補償；實機扣掉固定的 EMG 延遲。
+  const offsetS = sim ? 0 : EMG_LAG_S;
   const auto = sim && new URLSearchParams(location.search).has("auto");   // 只給開發測試：自動在譜上打拍
 
   const overlay = h("section", { class: "level-overlay rhythm-overlay" });
@@ -182,7 +196,7 @@ export function openRhythm(host, source, { onPass, onLeave }) {
   let notes = [];
   let audio = null;
   let running = false;
-  let playbackBegun = false;
+  let playbackBegun = 0;
   let holdLatch = false;
   let spaceHeld = false;
   let prevAudioT = 0;
@@ -195,6 +209,7 @@ export function openRhythm(host, source, { onPass, onLeave }) {
 
   function onTap(ev) {
     if (!running || !judge || !playbackBegun) return;
+    if (ev.t < playbackBegun) return;
     const mark = judge.hit(audioTimeAt(ev.t));
     if (!mark || mark.index === undefined) {
       if (mark?.hold) live.textContent = "長拍有偵測到";
@@ -252,7 +267,8 @@ export function openRhythm(host, source, { onPass, onLeave }) {
         note.dataset.grade = "miss";
       }
     });
-    tally.textContent = `淨分 ${judge.net} / ${chart.cues.length}`;
+    const emgWarn = !sim && !source?.state?.emg_connected ? "　（EMG 未連線）" : "";
+    tally.textContent = `淨分 ${judge.net} / ${chart.cues.length}${emgWarn}`;
     const last = chart.cues.at(-1);
     const lastEnd = last.t + (last.dur || 0);
     const reachedEnd = playbackBegun && t > 0.5 && (audio.ended || t > lastEnd + chart.window_s + 0.6);
@@ -271,9 +287,13 @@ export function openRhythm(host, source, { onPass, onLeave }) {
     const holds = chart.cues.length - taps;
     const percent = Math.round(judge.accuracy * 100);
     const need = Math.round(passNeed * 100);
+    const tapErrs = judge.errors.filter((e, i) => chart.cues[i].kind === "tap" && typeof e === "number" && !Number.isNaN(e));
+    const meanMs = tapErrs.length ? (tapErrs.reduce((a, b) => a + b, 0) / tapErrs.length) * 1000 : null;
+    const bias = meanMs === null ? "" : `單拍平均${meanMs >= 0 ? "晚" : "早"} ${Math.abs(meanMs).toFixed(0)} 毫秒（已扣補償 ${(offsetS * 1000).toFixed(0)}）。`;
+    source?.log?.({ what: "note", rhythm_mean_error_ms: meanMs, rhythm_hits: judge.hits, rhythm_extra: judge.extra, rhythm_offset_ms: offsetS * 1000 });
     const score = judge.hits === 0
       ? `沒有成功的出力。誤打 ${judge.extra} 次。0 / ${chart.cues.length}（單拍 ${taps}、連續 ${holds}），未通過。`
-      : `打中 ${judge.hits}，誤打 ${judge.extra} 次各倒扣 1，淨分 ${judge.net} / ${chart.cues.length}（單拍 ${taps}、連續 ${holds}，${percent}%，${need}% 過關）。`;
+      : `打中 ${judge.hits}，誤打 ${judge.extra} 次各倒扣 1，淨分 ${judge.net} / ${chart.cues.length}（單拍 ${taps}、連續 ${holds}，${percent}%，${need}% 過關）。${bias}`;
     const buttons = passed
       ? [h("button", { type: "button", class: "btn primary", onclick: () => { close(); onPass?.(); } }, "往客廳走")]
       : [
@@ -308,7 +328,7 @@ export function openRhythm(host, source, { onPass, onLeave }) {
     holdLatch = false;
     spaceHeld = false;
     prevAudioT = 0;
-    playbackBegun = false;
+    playbackBegun = 0;
     lane.querySelectorAll(".note").forEach((n) => n.remove());
     notes = chart.cues.map((cue) => {
       const note = h("span", { class: cue.kind === "hold" ? "note hold" : "note" });
@@ -322,7 +342,7 @@ export function openRhythm(host, source, { onPass, onLeave }) {
     audio.currentTime = 0;
     running = true;
     audio.play().then(() => {
-      playbackBegun = true;
+      playbackBegun = nowS();
       scheduleAuto();
     }).catch(() => {
       running = false;
@@ -332,6 +352,13 @@ export function openRhythm(host, source, { onPass, onLeave }) {
   }
 
   function onKeyDown(e) {
+    if (e.key.toLowerCase() === "p" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+      onSkip?.();
+      return;
+    }
     if (e.code !== "Space") return;
     e.preventDefault();
     if (!sim || e.repeat) return;
@@ -370,6 +397,7 @@ export function openRhythm(host, source, { onPass, onLeave }) {
     .then((c) => {
       if (closed) return;
       chart = c;
+      reshapeWindows(chart);
       title.textContent = c.title || cfg.title;
       audio = new Audio(AUDIO_URL);
       audio.preload = "auto";

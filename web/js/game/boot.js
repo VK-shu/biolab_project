@@ -6,13 +6,22 @@ import { mountRoom, roomTitle } from './room.js';
 import { ENDINGS } from './shared/clues.js';
 
 const app = document.getElementById("app");
+// 校正項目分四組，可以只勾其中幾組重測（沒勾的沿用校正檔裡原本的值）。
+const GROUPS = [
+  { id: "emg", need: "emg", label: "肌電（握拳）" },
+  { id: "blink", need: "eeg", label: "用力眨眼（密碼鎖）" },
+  { id: "soft", need: "eeg", label: "自然眨眼（怪物追擊）" },
+  { id: "eeg", need: "eeg", label: "腦波（放鬆／專注）" },
+];
 const STEPS = [
-  { part: "emg_rest", need: "emg", seconds: 5, title: "手臂放鬆", text: "手不要用力。" },
-  { part: "emg_grip", need: "emg", seconds: 5, title: "最大力握拳", text: "用最大力氣握住。", grip: true },
-  { part: "blink_rest", need: "eeg", seconds: 8, title: "睜眼，先不要眨", text: "眼睛自然張開。" },
-  { part: "blink", need: "eeg", seconds: 12, title: "用力眨眼五次", text: "在這段時間裡明顯地眨五下。" },
-  { part: "eeg_relax", need: "eeg", seconds: 22, title: "閉眼放鬆", text: "閉上眼睛，什麼都不要想。" },
-  { part: "eeg_focus", need: "eeg", seconds: 22, title: "睜眼專注", text: "看著蠟燭，專心數自己的呼吸。" },
+  { group: "emg", part: "emg_rest", need: "emg", seconds: 5, title: "手臂放鬆", text: "手不要用力。" },
+  { group: "emg", part: "emg_grip", need: "emg", seconds: 5, title: "最大力握拳", text: "用最大力氣握住。", grip: true },
+  { group: "blink", part: "blink_rest", need: "eeg", seconds: 8, title: "睜眼，先不要眨", text: "眼睛自然張開。" },
+  { group: "blink", part: "blink", need: "eeg", seconds: 12, title: "用力眨眼五次", text: "在這段時間裡明顯地眨五下。" },
+  { group: "soft", part: "blink_soft", need: "eeg", seconds: 12, title: "自然眨眼五次", text: "像平常那樣輕輕眨，不用用力；大約每兩秒一次，眨五下。" },
+  { group: "eeg", part: "eeg_relax", need: "eeg", seconds: 22, title: "閉眼放鬆", text: "閉上眼睛，什麼都不要想。" },
+  { group: "eeg", part: "eeg_idle", need: "eeg", seconds: 16, title: "睜眼放空（不專注）", text: "自然睜開眼睛隨意看，不要特別盯著某一點。" },
+  { group: "eeg", part: "eeg_focus", need: "eeg", seconds: 22, title: "盯著紅點專注", text: "視線鎖死下方紅點，專心數自己的呼吸。", fixate: true },
 ];
 
 let info = null;
@@ -105,28 +114,58 @@ function showCalibrate(playerName) {
   panel.append(name);
   const status = el("p", "menu-note");
   const list = el("ol", "cal-steps");
-  const steps = STEPS.filter((step) => !info || info[step.need]);
+  const available = STEPS.filter((step) => !info || info[step.need]);
+  const groups = GROUPS.filter((g) => available.some((s) => s.group === g.id));
+  const picked = new Set(groups.map((g) => g.id));
+  let steps = available;
+  let rows = [];
   if (!info) {
     status.textContent = "沒有連到電腦端。請先執行 python -m src.hub.web，校正結果才寫得進檔案。";
-  } else if (!steps.length) {
+  } else if (!available.length) {
     status.textContent = "這次沒有接上肌電或腦波，沒有可以校正的項目。";
   } else {
     const named = info.profile && !String(info.profile).startsWith("_");
-    status.textContent = named ? `目前已載入 ${info.profile}。再做一次會更新同一份。` : "做完會存成個人校正檔，之後關卡直接沿用。";
+    status.textContent = named
+      ? `目前已載入 ${info.profile}。勾選要重測的項目，沒勾的沿用原本的校正。`
+      : "做完會存成個人校正檔，之後關卡直接沿用。可以只勾選要校正的項目。";
   }
-  const rows = steps.map((step) => {
-    const li = el("li");
-    li.append(el("span", "mark"), el("span", null, `${step.title}　${step.seconds} 秒`));
-    list.append(li);
-    return li;
-  });
   const go = el("button", "btn primary", "開始校正");
   go.type = "button";
-  go.disabled = !info || !steps.length;
+  go.disabled = !info || !available.length;
+
+  function rebuild() {
+    steps = available.filter((s) => picked.has(s.group));
+    rows = steps.map((step) => {
+      const li = el("li");
+      li.append(el("span", "mark"), el("span", null, `${step.title}　${step.seconds} 秒`));
+      return li;
+    });
+    list.replaceChildren(...rows);
+    go.disabled = !info || !steps.length;
+  }
+  const pickBox = el("div", "cal-pick");
+  const pickInputs = groups.map((g) => {
+    const label = el("label", "cal-pick-item");
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = true;
+    box.addEventListener("change", () => {
+      if (box.checked) picked.add(g.id);
+      else picked.delete(g.id);
+      rebuild();
+    });
+    label.append(box, el("span", null, g.label));
+    pickBox.append(label);
+    return box;
+  });
+  rebuild();
   const back = el("button", "btn", "回選單");
   back.type = "button";
   const live = el("p", "cal-live", "準備好再按空白鍵，才會開始錄。");
-  panel.append(status, list, live, go, back);
+  const focusTarget = el("div", "cal-target");
+  focusTarget.hidden = true;
+  focusTarget.append(el("i", "cal-dot"), el("span", null, "盯住這個紅點"));
+  panel.append(status, ...(groups.length > 1 ? [pickBox] : []), list, focusTarget, live, go, back);
   root.append(panel);
   app.replaceChildren(root);
 
@@ -154,6 +193,7 @@ function showCalibrate(playerName) {
     if (!step) return;
     recording = true;
     back.disabled = true;
+    focusTarget.hidden = !step.fixate;
     const started = performance.now();
     live.textContent = `${step.title}　${step.text}`;
     const pending = cmd({ cmd: "cal_record", part: step.part, seconds: step.seconds, grip: !!step.grip });
@@ -164,20 +204,34 @@ function showCalibrate(playerName) {
     try {
       await pending;
       clearInterval(timer);
+      focusTarget.hidden = true;
       index += 1;
       paintSteps();
       if (index >= steps.length) {
         const done = await cmd({ cmd: "cal_finish" });
+        if (info && done.info) {
+          // 只更新有值的欄位，避免校正沒算出的項目（null）把原本的校正值蓋回預設
+          for (const [k, v] of Object.entries(done.info)) {
+            if (v !== null && v !== undefined) info[k] = v;
+          }
+        } else if (info && typeof done.eeg_focus_thr === "number") info.eeg_focus_thr = done.eeg_focus_thr;
         writeSave({ player: name.value.trim() || "p01" });
-        live.textContent = done.warnings?.length ? done.warnings.join(" ") : "校正已存好，可以開始遊戲。";
+        const thrMsg = typeof done.eeg_focus_thr === "number"
+          ? `（個人專注門檻已設為 ${Math.round(done.eeg_focus_thr * 100)}%）`
+          : "";
+        live.textContent = done.warnings?.length
+          ? `${done.warnings.join(" ")} ${thrMsg}`
+          : `校正已存好${thrMsg}，可以開始遊戲。`;
         armed = false;
         removeEventListener("keydown", onSpace);
       } else {
         const next = steps[index];
+        focusTarget.hidden = !next.fixate;
         live.textContent = `這段完成。下一項是${next.title}。準備好按空白鍵。`;
       }
     } catch (err) {
       clearInterval(timer);
+      focusTarget.hidden = true;
       live.textContent = `${err.message}　再按空白鍵重錄這一項。`;
     }
     recording = false;
@@ -193,12 +247,14 @@ function showCalibrate(playerName) {
     if (armed || recording) return;
     go.disabled = true;
     name.disabled = true;
+    pickInputs.forEach((box) => { box.disabled = true; });
     try {
       await cmd({ cmd: "cal_begin", name: name.value.trim() || "p01" });
     } catch (err) {
       live.textContent = err.message;
       go.disabled = false;
       name.disabled = false;
+      pickInputs.forEach((box) => { box.disabled = false; });
       return;
     }
     armed = true;

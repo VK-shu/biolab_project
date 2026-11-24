@@ -123,6 +123,47 @@ def calibrate_blink(rest_raw: np.ndarray, blink_raw: np.ndarray, n_blinks: int, 
             "false_in_rest": int(false_in_rest), "warnings": warnings}
 
 
+def calibrate_blink_soft(soft_raw: np.ndarray, n_blinks: int, fs: float = EEG_FS, sigma: float | None = None,
+                         polarity: int | None = None, hard_threshold: float | None = None) -> dict:
+    """自然眨眼（不用力）的校正：soft_raw 是依提示用平常的力道眨 n_blinks 次的錄音。
+
+    算出「一般眨眼」的偵測門檻（怪物追擊用）。可以單獨做，不需要先做用力眨眼：
+      sigma     不給就用這段錄音自己的穩健雜訊估計（眨眼稀疏，中位數不會被拉高）
+      polarity  不給就在正負兩個方向各找，取找到較多、較大的那個方向
+      hard_threshold 有的話，門檻不會超過它的 65%，確保一般眨眼一定比用力眨眼好偵測
+    """
+    skip = int(0.5 * fs)
+    soft = blink_filter(soft_raw, fs)[skip:]
+    if len(soft) < 2 * fs:
+        raise ValueError("自然眨眼的錄音太短，至少要 3 秒")
+    if sigma is None:
+        sigma = float(1.4826 * np.median(np.abs(soft)))
+    sigma = max(float(sigma), 1e-9)
+    best = None
+    for sign in ((polarity,) if polarity in (1, -1) else (1, -1)):
+        _, props = find_peaks(sign * soft, height=3 * sigma, distance=int(0.25 * fs))
+        heights = np.sort(props["peak_heights"])[::-1][:n_blinks]
+        typical = float(np.median(heights)) if len(heights) else 0.0
+        if best is None or (len(heights), typical) > (best[1], best[2]):
+            best = (sign, len(heights), typical)
+    sign, n_found, typical = best
+    warnings: list[str] = []
+    if n_found == 0:
+        raise ValueError("沒有找到自然眨眼的訊號，請確認頭環位置後重錄")
+    if n_found < n_blinks:
+        warnings.append(f"自然眨眼只找到 {n_found} 次（預期 {n_blinks} 次），門檻可能偏高，建議重錄")
+    threshold = max(6.0 * sigma, 0.4 * typical, 40.0)
+    if hard_threshold:
+        threshold = min(threshold, 0.65 * float(hard_threshold))
+    det = BlinkDetector(fs, threshold=threshold, polarity=sign)
+    found = sum(e.type == "blink" for e in det.process(0.0, np.asarray(soft_raw, float)))
+    if found < n_blinks:
+        warnings.append(f"用此門檻只偵測到 {found} 次自然眨眼（預期 {n_blinks} 次）")
+    return {"soft_threshold": float(threshold), "soft_polarity": int(sign), "soft_typical_peak": typical,
+            "soft_detected": int(found), "soft_expected": int(n_blinks), "soft_sigma": sigma,
+            "soft_warnings": warnings}
+
+
 # ---------------------------------------------------------------- EEG
 def eeg_window_features(raw: np.ndarray, fs: float = EEG_FS, win_s: float = 4.0, step_s: float = 0.5) -> np.ndarray:
     return np.vstack([window_features(w, fs) for _, w in sliding_windows(np.asarray(raw, float), fs, win_s, step_s)])

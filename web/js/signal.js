@@ -177,7 +177,7 @@ export class LocalSimSource extends Emitter {
 
   blink() {
     this.state.last_blink_t = nowS();
-    this.#emitEvent('blink', { strength: 2 });
+    this.#emitEvent('blink', { strength: 2, hard: true });
   }
 
   doubleBlink() {
