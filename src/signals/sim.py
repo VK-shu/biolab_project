@@ -74,6 +74,9 @@ class SimEmgSource(Source):
             n = due - sent
             if n <= 0:
                 continue
+            if n > int(self.fs * 0.5):
+                sent = due - int(self.fs * 0.05)
+                n = due - sent
             t_first = self.t_start + sent / self.fs
             t_abs = t_first + np.arange(n) / self.fs
             x = synth_emg(n, self._active(t_abs), self._rng, self.fs, t0=sent / self.fs)
@@ -185,5 +188,8 @@ class SimEegSource(Source):
             n = due - sent
             if n <= 0:
                 continue
+            if n > int(self.fs * 0.5):
+                sent = due - int(self.fs * 0.05)
+                n = due - sent
             self._emit_samples(t_start + sent / self.fs, self._chunk(n, sent / self.fs))
             sent = due

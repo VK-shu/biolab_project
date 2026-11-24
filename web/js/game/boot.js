@@ -57,7 +57,7 @@ function showMenu() {
   panel.append(start, cont, cal, lab);
   panel.append(el("p", "menu-note", save
     ? `上次玩到${roomTitle(save.roomId)}，存於 ${save.savedAt.slice(0, 16).replace("T", " ")}`
-    : "臥室伸手不見五指。先讓那行字浮出來。"));
+    : "一臥室 → 二節奏 → 三追擊 → 四玄關（暫緩）。模擬用 F／R／空白。"));
   root.append(title, panel);
   app.replaceChildren(root);
   start.addEventListener("click", () => {

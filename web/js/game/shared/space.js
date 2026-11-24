@@ -1,0 +1,112 @@
+// 第一人稱房間共用尺度與幾何。
+
+export const M = 140;
+export const HALF = 5.4;
+export const EYE = 1.55;
+export const SPEED = 2.8;
+export const WALL = 0.38;
+export const BODY = 0.28;
+export const EAST = HALF - 0.95;
+export const SOUTH = HALF - 0.75;
+
+export function face(className, w, h, transform, origin) {
+  const el = document.createElement("div");
+  el.className = `face ${className}`;
+  el.style.width = `${w}px`;
+  el.style.height = `${h}px`;
+  if (origin) el.style.transformOrigin = origin;
+  el.style.transform = transform;
+  return el;
+}
+
+export function box(parent, cls, x, z, w, h, d, lift = 0) {
+  const g = document.createElement("div");
+  g.className = "prop";
+  g.style.transform = `translate3d(${x * M}px, ${-lift * M}px, ${z * M}px)`;
+  const W = w * M;
+  const H = h * M;
+  const D = d * M;
+  g.append(
+    face(`${cls} top`, W, D, `rotateX(90deg) translate(-50%, -50%) translateZ(${H}px)`),
+    face(`${cls} south`, W, H, `translate(-50%, -100%) translateZ(${D / 2}px)`),
+    face(`${cls} north`, W, H, `rotateY(180deg) translate(-50%, -100%) translateZ(${D / 2}px)`),
+    face(`${cls} east`, D, H, `rotateY(90deg) translate(-50%, -100%) translateZ(${W / 2}px)`),
+    face(`${cls} west`, D, H, `rotateY(-90deg) translate(-50%, -100%) translateZ(${W / 2}px)`),
+  );
+  parent.append(g);
+}
+
+export function decal(parent, cls, x, z, w, h, lift) {
+  const g = document.createElement("div");
+  g.className = "prop";
+  g.style.transform = `translate3d(${x * M}px, ${-lift * M}px, ${z * M}px)`;
+  g.append(face(cls, w * M, h * M, `rotateY(90deg) translate(-50%, -100%)`));
+  parent.append(g);
+}
+
+export function door(dir) {
+  const spin = dir === "south" ? "rotateY(180deg)" : "";
+  return face(`door ${dir}`, 120, 260, `translate(-50%, -108%) ${spin} translateZ(${-HALF * M + 14}px)`);
+}
+
+export function skirt(world) {
+  const len = HALF * 2 - 0.2;
+  box(world, "trim", 0, -HALF + 0.08, len, 0.16, 0.1);
+  box(world, "trim", 0, HALF - 0.08, len, 0.16, 0.1);
+  box(world, "trim", -HALF + 0.08, 0, 0.1, 0.16, len);
+  box(world, "trim", HALF - 0.08, 0, 0.1, 0.16, len);
+}
+
+export function talismans(world, count) {
+  const spots = [-1.5, -0.4, 0.7, 1.5, -1.1, 1.1];
+  for (let i = 0; i < count; i++) {
+    const x = spots[i];
+    const wall = i % 2 === 0 ? "rotateY(180deg)" : "";
+    world.append(face("talisman", 46, 150, `translate(-50%, -100%) ${wall} translateX(${x * M}px) translateY(${-1.7 * M}px) translateZ(${-HALF * M + 10}px)`));
+  }
+}
+
+export function shell(world, { southDoor = true, marks = 0 } = {}) {
+  const s = (HALF * 2 + 0.4) * M;
+  const h = 3 * M;
+  const zWall = -HALF * M;
+  world.append(
+    face("floor", s, s, `translate(-50%, -50%) rotateX(90deg) translateZ(0px)`),
+    face("ceiling", s, s, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-h}px)`),
+    face("wall north", s, h, `translate(-50%, -100%) translateZ(${zWall}px)`),
+    face("wall south", s, h, `translate(-50%, -100%) rotateY(180deg) translateZ(${zWall}px)`),
+    face("wall west", s, h, `translate(-50%, -100%) rotateY(90deg) translateZ(${zWall}px)`),
+    face("wall east", s, h, `translate(-50%, -100%) rotateY(-90deg) translateZ(${zWall}px)`),
+    door("north"),
+  );
+  if (southDoor) world.append(door("south"));
+  skirt(world);
+  if (marks) talismans(world, marks);
+}
+
+export function hits(x, z, solids) {
+  return (solids || []).some((b) => Math.abs(x - b.x) < b.hw + BODY && Math.abs(z - b.z) < b.hd + BODY);
+}
+
+export function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+export function wrap(rad) { return Math.atan2(Math.sin(rad), Math.cos(rad)); }
+
+export function aim(pose) {
+  return {
+    north: Math.abs(wrap(pose.yaw)) < 0.7,
+    south: Math.abs(wrap(pose.yaw - Math.PI)) < 0.7,
+    east: Math.abs(wrap(pose.yaw - Math.PI / 2)) < 0.7,
+    west: Math.abs(wrap(pose.yaw + Math.PI / 2)) < 0.7,
+  };
+}
+
+export function look(pose) {
+  return {
+    north: pose.z < -1.35 && Math.abs(wrap(pose.yaw)) < 0.75,
+    south: pose.z > 1.35 && Math.abs(wrap(pose.yaw - Math.PI)) < 0.75,
+  };
+}
+
+export function axis(held, pos, pos2, neg, neg2) {
+  return (held.has(pos) || held.has(pos2) ? 1 : 0) - (held.has(neg) || held.has(neg2) ? 1 : 0);
+}

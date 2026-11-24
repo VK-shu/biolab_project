@@ -1,72 +1,25 @@
-// 四間照故事稿來走：臥室、走廊、客廳、祭壇。
-// 日記、照片日期、密碼、符號、節奏譜、錄音都先空著。
-// 走廊的怪物是先能玩的一段：凝視會把祂引來，閉眼放鬆才躲得過。被抓住只回到這間的入口。
+// 第一人稱殼：四關由 levels/ 各自負責建場與通關條件。
+// 模擬與實機同一套判斷；模擬用 F／R／空白，實機走 EMG／EEG／眨眼事件。
 
-import { writeSave } from './save.js';
-
-const M = 140;
-const HALF = 5.4;
-const EYE = 1.55;
-const SPEED = 2.8;
-const WALL = 0.38;
-const BODY = 0.28;
-const EAST = HALF - 0.95;
-const SOUTH = HALF - 0.75;
-const SOLIDS = {
-  bedroom: [
-    { x: EAST, z: -0.25, hw: 0.62, hd: 1.25 },
-    { x: EAST, z: 1.55, hw: 0.34, hd: 0.3 },
-    { x: -1.3, z: SOUTH, hw: 0.9, hd: 0.38 },
-    { x: -1.3, z: SOUTH - 0.85, hw: 0.26, hd: 0.26 },
-    { x: 0.55, z: SOUTH, hw: 0.4, hd: 0.24 },
-    { x: 2.15, z: SOUTH - 0.05, hw: 0.52, hd: 0.34 },
-  ],
-};
-
-const ROOMS = {
-  bedroom: {
-    title: "臥室",
-    mood: "dark",
-    arrive: { x: 0, z: 0.35, yaw: Math.PI, pitch: 0.16 },
-    exits: [{ dir: "north", to: "corridor" }],
-  },
-  corridor: {
-    title: "走廊",
-    mood: "hall",
-    arrive: { x: 0, z: 1.05, yaw: 0, pitch: 0.08 },
-    exits: [
-      { dir: "south", to: "bedroom" },
-      { dir: "north", to: "parlor" },
-    ],
-  },
-  parlor: {
-    title: "客廳",
-    mood: "dim",
-    arrive: { x: 0, z: 1.05, yaw: 0, pitch: 0.12 },
-    exits: [
-      { dir: "south", to: "corridor" },
-      { dir: "north", to: "altar" },
-    ],
-  },
-  altar: {
-    title: "祭壇",
-    mood: "altar",
-    arrive: { x: 0, z: 1.05, yaw: 0, pitch: 0.14 },
-    exits: [
-      { dir: "south", to: "parlor" },
-      { dir: "north", to: "ending" },
-    ],
-  },
-};
+import { writeSave } from "./save.js";
+import { LEVELS, roomTitle as titleOf } from "./levels/registry.js";
+import * as bedroom from "./levels/01_bedroom/index.js";
+import * as rhythm from "./levels/02_rhythm/index.js";
+import * as chase from "./levels/03_chase/index.js";
+import * as gate from "./levels/04_gate/index.js";
+import { bindSignals, readSense } from "./shared/sense.js";
+import {
+  EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
+} from "./shared/space.js";
 
 export function roomTitle(id) {
-  if (id === "ending") return "門外";
-  return ROOMS[normalize(id)]?.title || "臥室";
+  return titleOf(id);
 }
 
 export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const roomId = normalize(save.roomId);
-  const spec = ROOMS[roomId];
+  const level = LEVELS[roomId] || LEVELS.bedroom;
+  const spec = level.meta;
   const flags = {
     read: !!save.flags?.read,
     lit: !!save.flags?.lit,
@@ -75,8 +28,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     charm: !!save.flags?.charm,
     stuck: !!save.flags?.stuck,
     door: !!save.flags?.door,
+    beat: !!save.flags?.beat,
     hid: !!save.flags?.hid,
   };
+
   const view = document.createElement("div");
   view.className = `fp room-${roomId}`;
   view.tabIndex = 0;
@@ -87,7 +42,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const flash = document.createElement("div");
   flash.className = "caught-flash";
   view.append(world, veil, flash);
-  const built = buildRoom(world, roomId);
+  const built = level.build(world);
 
   const omen = document.createElement("p");
   omen.className = "omen";
@@ -109,7 +64,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   title.textContent = spec.title;
   const clock = document.createElement("span");
   clock.className = "clock";
-  clock.textContent = roomId === "bedroom" ? "" : "3:33";
+  clock.textContent = spec.clock || "";
   const pocket = document.createElement("span");
   pocket.className = "pocket";
   if (roomId === "bedroom") {
@@ -136,19 +91,50 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const panelNote = document.createElement("p");
   panelNote.className = "settings-note";
   panel.append(saveBtn, resumeBtn, leaveBtn, panelNote);
-  const eegMeter = meter("專注");
+  const eegMeter = meter("腦波");
   const emgMeter = meter("握力");
   const sig = document.createElement("aside");
   sig.className = "sig";
-  if (source?.sim?.eeg) eegMeter.name.textContent = "專注 F";
+  if (source?.sim?.eeg) eegMeter.name.textContent = "腦波 F/R";
   if (source?.sim?.emg) emgMeter.name.textContent = "握力 空白";
-  sig.append(eegMeter.row, emgMeter.row);
+  const blinkTag = document.createElement("p");
+  blinkTag.className = "sig-blink";
+  blinkTag.textContent = roomId === "parlor" ? `眨眼：0 / ${chase.BLINK_LIMIT}` : "眨眼：待機";
+  const sigHint = document.createElement("p");
+  sigHint.className = "sig-hint";
+  const hasSim = !!(source?.sim?.eeg || source?.sim?.emg);
+  sigHint.textContent = hasSim
+    ? "模擬：F 專注 · R 放鬆 · 空白 握力 · B 眨眼"
+    : "實機：EEG／EMG／眨眼即時訊號";
+  sig.append(eegMeter.row, emgMeter.row, blinkTag, sigHint);
   const task = document.createElement("div");
   task.className = "task";
   task.hidden = true;
   const taskFill = document.createElement("i");
   task.append(taskFill);
-  root.replaceChildren(view, omen, cross, prompt, task, act, sheet, sig, hud, panel);
+
+  const BASE_PERSP = 480;
+  let zoom = 1;
+  const zoomBar = document.createElement("div");
+  zoomBar.className = "zoom-bar";
+  const zoomOutBtn = button("－");
+  const zoomResetBtn = button("1.0×");
+  const zoomInBtn = button("＋");
+  zoomOutBtn.title = "縮小畫面 (-)";
+  zoomResetBtn.title = "重設縮放 (0)";
+  zoomInBtn.title = "放大畫面 (+)";
+  zoomBar.append(zoomOutBtn, zoomResetBtn, zoomInBtn);
+  function setZoom(next) {
+    zoom = clamp(Math.round(next * 20) / 20, 0.75, 2.5);
+    view.style.perspective = `${Math.round(BASE_PERSP * zoom)}px`;
+    zoomResetBtn.textContent = `${zoom.toFixed(1)}×`;
+  }
+  setZoom(1);
+  zoomOutBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom - 0.2); });
+  zoomInBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom + 0.2); });
+  zoomResetBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(1); });
+
+  root.replaceChildren(view, omen, cross, prompt, task, act, sheet, sig, hud, panel, zoomBar);
 
   const pose = {
     x: save.x ?? spec.arrive.x,
@@ -159,24 +145,45 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const limit = HALF - WALL;
   pose.x = clamp(pose.x, -limit, limit);
   pose.z = clamp(pose.z, -limit, limit);
-  if (hits(pose.x, pose.z, roomId)) {
+  if (hits(pose.x, pose.z, spec.solids)) {
     pose.x = spec.arrive.x;
     pose.z = spec.arrive.z;
   }
-  const mood = { threat: 0, calm: 0, ink: flags.read ? 1 : 0, grip: 0, push: 0, see: flags.seen ? 1 : 0, dial: 0, dialArm: false };
+
+  const mood = {
+    threat: 0,
+    calm: 0,
+    peak: 0,
+    blinks: 0,
+    pray: 0,
+    ink: flags.read ? 1 : 0,
+    grip: 0,
+    push: 0,
+    see: flags.seen ? 1 : 0,
+    dial: 0,
+    dialArm: false,
+    rhythm: flags.beat ? "done" : "",
+    caught: false,
+    passed: flags.hid,
+  };
   const sigState = { emg: false, p: null };
-  const dropSig = [];
+  const dropSig = bindSignals(source, sigState);
+  let blinkFlashTimer = null;
   if (source?.on) {
-    dropSig.push(source.on("emg_on", () => { sigState.emg = true; }));
-    dropSig.push(source.on("emg_off", () => { sigState.emg = false; }));
-    dropSig.push(source.on("eeg_state", (ev) => {
-      const p = ev?.data?.p_focus;
-      if (typeof p === "number") sigState.p = p;
+    // 眨眼事件（實機與模擬共用）：閃一下提示；在客廳時怪物靠近一步，累積到上限就被殺。
+    dropSig.push(source.on("blink", () => {
+      blinkTag.classList.add("flash");
+      clearTimeout(blinkFlashTimer);
+      blinkFlashTimer = setTimeout(() => blinkTag.classList.remove("flash"), 360);
+      if (roomId !== "parlor" || menuOpen || sheetKind || overlayBusy || caught || flags.hid) return;
+      if (chase.onBlink(mood).caught) killedByBlinks();
+      else chase.paintMonster(built.monster, mood.threat, flags.hid);
     }));
   }
-  const ui = { digits: [0, 0, 0], flip: false, shake: false };
-  let wasGrip = false;
+
+  const ui = { digits: [0, 0, 0], flip: false };
   let sheetKind = "";
+  // 模擬器一開始預設是專注，玩家還沒按 F／R 之前不算專注或放鬆。
   let askedFocus = !source?.sim?.eeg;
   if (source?.sim?.eeg) source.setEeg("relax");
   const held = new Set();
@@ -184,11 +191,23 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   let leaving = false;
   let caught = false;
   let last = performance.now();
-  let dragging = false;
   let announced = "";
   let menuOpen = false;
   let audio = null;
   let nextBeat = 0;
+  let rhythmSession = null;
+  let overlayBusy = false;
+
+  if (roomId === "corridor" && !flags.beat) {
+    setTimeout(() => {
+      if (running && !flags.beat && !overlayBusy) startRhythm();
+    }, 600);
+  }
+  if (roomId === "altar") {
+    setTimeout(() => {
+      if (running && !sheetKind) openGate();
+    }, 400);
+  }
 
   function snapshot(patch = {}) {
     return writeSave({
@@ -207,23 +226,24 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const frozen = menuOpen || sheetKind || (roomId === "bedroom" && !flags.lit);
+    const frozen = menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit);
     const up = frozen ? 0 : axis(held, "w", "arrowup", "s", "arrowdown");
     const side = frozen ? 0 : axis(held, "d", "arrowright", "a", "arrowleft");
     const sin = Math.sin(pose.yaw);
     const cos = Math.cos(pose.yaw);
     const nx = clamp(pose.x + (sin * up + cos * side) * SPEED * dt, -limit, limit);
     const nz = clamp(pose.z + (-cos * up + sin * side) * SPEED * dt, -limit, limit);
-    if (!hits(nx, pose.z, roomId)) pose.x = nx;
-    if (!hits(pose.x, nz, roomId)) pose.z = nz;
+    if (!hits(nx, pose.z, spec.solids)) pose.x = nx;
+    if (!hits(pose.x, nz, spec.solids)) pose.z = nz;
     world.style.transform = `translate3d(0, ${EYE * M}px, 0) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, 0, ${-pose.z * M}px)`;
 
     const facing = look(pose);
     const gaze = aim(pose);
-    const sense = readSense(source, askedFocus, menuOpen, sigState);
+    const sense = readSense(source, askedFocus, menuOpen || overlayBusy, sigState);
     const { focusing, relaxing, gripping } = sense;
-    const target = roomId === "bedroom" ? bedroomTarget(pose, flags, gaze) : "";
+    const target = roomId === "bedroom" ? bedroom.target(pose, flags, gaze) : "";
     let changed = false;
+
     if (roomId === "bedroom" && !sheetKind) {
       if (!flags.read) {
         mood.ink = clamp(mood.ink + (focusing ? dt / 3.2 : -dt / 5), 0, 1);
@@ -238,12 +258,14 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         mood.push = Math.max(0, mood.push - dt);
       }
     }
+
     if (sheetKind === "door" && !flags.seen && focusing) {
       mood.see = clamp(mood.see + dt / 2.4, 0, 1);
       if (mood.see >= 1) { flags.seen = true; changed = true; scrape(); renderDoor(); }
     } else if (sheetKind !== "door" && !flags.seen) {
       mood.see = Math.max(0, mood.see - dt / 3);
     }
+
     const onDial = sheetKind === "stand" || sheetKind === "drawer";
     if (onDial) {
       if (!gripping) {
@@ -261,71 +283,61 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       mood.dial = 0;
       mood.dialArm = false;
     }
-    wasGrip = gripping;
-    const atPeephole = roomId === "corridor" && facing.north && pose.z < -1.15;
 
-    if (!caught && atPeephole && focusing) {
-      mood.threat = clamp(mood.threat + dt * 0.22, 0, 1);
-      mood.calm = 0;
-    } else if (!caught && mood.threat > 0 && relaxing) {
-      mood.calm += dt;
-      mood.threat = clamp(mood.threat - dt * 0.45, 0, 1);
-      if (mood.calm >= 1.6) {
-        mood.threat = 0;
-        mood.calm = 0;
-        flags.hid = true;
-        chime();
-      }
-    } else if (!atPeephole) {
-      mood.threat = clamp(mood.threat - dt * 0.25, 0, 1);
-      mood.calm = 0;
-    }
-
-    if (!caught && mood.threat >= 1) {
-      caught = true;
-      mood.threat = 0;
-      mood.calm = 0;
-      pose.x = spec.arrive.x;
-      pose.z = spec.arrive.z;
-      pose.yaw = spec.arrive.yaw;
-      pose.pitch = spec.arrive.pitch;
-      sting();
-      view.classList.add("caught");
-      setTimeout(() => { caught = false; view.classList.remove("caught"); announced = ""; }, 900);
-    }
-
-    if (built.monster) {
-      built.monster.classList.toggle("show", mood.threat > 0.08);
-      built.monster.style.setProperty("--threat", mood.threat.toFixed(3));
-    }
-    if (mood.threat > 0.2 && now > nextBeat) {
-      heartbeat(0.4 + mood.threat * 0.8);
-      nextBeat = now + (mood.threat > 0.7 ? 420 : 780);
-    }
-
-    paint(facing, focusing, relaxing, gaze, target, gripping, sense);
-    if (changed) snapshot();
-    if (!leaving && !caught && !menuOpen && !sheetKind) {
-      const throughDoor = Math.abs(pose.x) < 0.48;
-      const exit = spec.exits.find((item) => throughDoor && facing[item.dir] && (item.dir === "north" ? pose.z < -HALF + 1.05 : pose.z > HALF - 1.05));
-      if (exit && !(roomId === "bedroom" && !flags.door)) {
-        leaving = true;
-        if (exit.to === "ending") onEnter(snapshot({ roomId: "ending" }));
-        else {
-          const next = ROOMS[exit.to].arrive;
-          onEnter(snapshot({ roomId: exit.to, ...next }));
+    if (roomId === "parlor") {
+      if (!flags.hid && !caught && !overlayBusy) {
+        const result = chase.tick(mood, {
+          dt,
+          relaxing,
+          frozen: menuOpen || sheetKind,
+        });
+        if (result.passed) {
+          flags.hid = true;
+          changed = true;
+          chime();
         }
-        return;
+        if (mood.threat > 0.2 && now > nextBeat) {
+          heartbeat(0.4 + mood.threat * 0.8);
+          nextBeat = now + (mood.threat > 0.7 ? 420 : 780);
+        }
+      }
+      chase.paintMonster(built.monster, mood.threat, flags.hid);
+    }
+
+    paint(facing, focusing, relaxing, target, gripping, sense);
+    if (changed) snapshot();
+    if (!leaving && !caught && !menuOpen && !sheetKind && !overlayBusy) {
+      const throughDoor = Math.abs(pose.x) < 0.48;
+      const exit = spec.exits.find((item) => throughDoor && facing[item.dir]
+        && (item.dir === "north" ? pose.z < -HALF + 1.05 : pose.z > HALF - 1.05));
+      if (exit) {
+        const allowed = level.canExit
+          ? (exit.dir === "north" || exit.dir === "south"
+            ? level.canExit(flags, exit.dir)
+            : level.canExit(flags))
+          : true;
+        if (allowed) {
+          leaving = true;
+          if (exit.to === "ending") onEnter(snapshot({ roomId: "ending" }));
+          else {
+            const next = (LEVELS[exit.to] || LEVELS.bedroom).meta.arrive;
+            onEnter(snapshot({ roomId: exit.to, ...next }));
+          }
+          return;
+        }
+        if (roomId === "corridor" && exit.dir === "north" && !flags.beat && !overlayBusy) {
+          startRhythm();
+        }
       }
     }
     requestAnimationFrame(frame);
   }
 
-  function paint(facing, focusing, relaxing, gaze, target, gripping, sense) {
+  function paint(facing, focusing, relaxing, target, gripping, sense) {
     view.classList.toggle("focusing", focusing);
-    view.classList.toggle("hunted", mood.threat > 0.2);
+    view.classList.toggle("hunted", roomId === "parlor" && mood.threat > 0.2);
     view.classList.toggle("wake", roomId === "bedroom" && !flags.lit);
-    view.classList.toggle("looking", !!sheetKind);
+    view.classList.toggle("looking", !!sheetKind || overlayBusy);
     view.classList.toggle("lit", roomId === "bedroom" && flags.lit);
     view.classList.toggle("open", roomId === "bedroom" && flags.door);
     omen.style.opacity = roomId === "bedroom" && !flags.lit ? String(mood.ink) : "0";
@@ -343,11 +355,16 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         ? `translate(-50%, -108%) translateX(130px) translateZ(${z}px)`
         : `translate(-50%, -108%) translateZ(${z}px)`;
     }
-    const line = roomId === "bedroom"
-      ? bedroomLine(flags, mood, target, focusing, source)
-      : caption(roomId, facing, focusing, relaxing, mood, flags, source);
-    const actLabel = bedroomAct(flags, target, mood);
-    act.hidden = !actLabel || !!sheetKind;
+
+    let line = "";
+    if (roomId === "bedroom") line = bedroom.line(flags, mood, target, focusing, source);
+    else if (roomId === "corridor") line = rhythm.line(flags, mood);
+    else if (roomId === "parlor") line = chase.line(flags, mood, relaxing);
+    else line = gate.line();
+
+    const actLabel = roomId === "bedroom" ? bedroom.actLabel(flags, target)
+      : (roomId === "corridor" && !flags.beat ? "開始節奏" : "");
+    act.hidden = !actLabel || !!sheetKind || overlayBusy;
     if (actLabel) act.textContent = actLabel;
     if (line !== announced) {
       announced = line;
@@ -355,31 +372,100 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }
     const ring = sheet.querySelector(".eye");
     if (ring) ring.style.setProperty("--see", String(mood.see));
-    const live = sense || readSense(source, askedFocus, menuOpen, sigState);
-    paintSense(live, target);
+    paintSense(sense || readSense(source, askedFocus, menuOpen || overlayBusy, sigState), target);
   }
 
   function paintSense(live, target) {
-    eegMeter.fill.style.width = live.eegOn ? `${Math.round(live.p * 100)}%` : "0%";
+    eegMeter.fill.style.width = live.eegOn && live.hasP ? `${Math.round(live.p * 100)}%` : "0%";
     emgMeter.fill.style.width = live.emgOn ? `${Math.round(live.level * 100)}%` : "0%";
     eegMeter.row.classList.toggle("hot", live.focusing);
+    eegMeter.row.classList.toggle("calm", live.relaxing);
     eegMeter.row.classList.toggle("off", !live.eegOn);
     emgMeter.row.classList.toggle("hot", live.gripping);
     emgMeter.row.classList.toggle("off", !live.emgOn);
-    const needEeg = (roomId === "bedroom" && !flags.read) || (sheetKind === "door" && !flags.seen) || (roomId === "corridor" && mood.threat > 0);
-    const onDial = sheetKind === "stand" || sheetKind === "drawer";
-    const needEmg = (roomId === "bedroom" && flags.read && !flags.lit) || onDial || (roomId === "bedroom" && flags.stuck && flags.seen && !flags.door && target === "door");
-    sig.classList.toggle("need-eeg", needEeg);
-    sig.classList.toggle("need-emg", needEmg);
+    if (live.focusing) eegMeter.name.textContent = source?.sim?.eeg ? "專注中 F" : "專注中";
+    else if (live.relaxing) eegMeter.name.textContent = source?.sim?.eeg ? "放鬆中 R" : "放鬆中";
+    else eegMeter.name.textContent = source?.sim?.eeg ? "腦波 F/R" : "腦波";
+    if (roomId === "parlor") {
+      blinkTag.textContent = flags.hid ? "眨眼：已安全" : `眨眼：${mood.blinks} / ${chase.BLINK_LIMIT}`;
+    }
+    const need = roomId === "bedroom" ? bedroom.senseNeed(flags, sheetKind, target)
+      : roomId === "corridor" ? rhythm.senseNeed(flags, mood)
+        : roomId === "parlor" ? chase.senseNeed(flags)
+          : gate.senseNeed();
+    sig.classList.toggle("need-eeg", !!need.eeg);
+    sig.classList.toggle("need-emg", !!need.emg);
     let prog = null;
     if (roomId === "bedroom" && !flags.read) prog = mood.ink;
     else if (roomId === "bedroom" && !flags.lit) prog = Math.min(1, mood.grip);
     else if (sheetKind === "door" && !flags.seen) prog = mood.see;
-    else if (onDial) prog = mood.dial;
-    else if (needEmg && target === "door") prog = mood.push;
-    else if (roomId === "corridor" && mood.threat > 0) prog = mood.threat;
+    else if (sheetKind === "stand" || sheetKind === "drawer") prog = mood.dial;
+    else if (need.emg && target === "door") prog = mood.push;
+    else if (roomId === "parlor" && mood.pray > 0) prog = mood.pray / chase.PRAY_S;
     task.hidden = prog == null || prog < 0.02;
     if (prog != null) taskFill.style.width = `${Math.round(prog * 100)}%`;
+  }
+
+  // 被怪物殺掉：退回客廳入口，眨眼次數歸零。
+  function killedByBlinks() {
+    caught = true;
+    mood.caught = true;
+    pose.x = spec.arrive.x;
+    pose.z = spec.arrive.z;
+    pose.yaw = spec.arrive.yaw;
+    pose.pitch = spec.arrive.pitch;
+    sting();
+    view.classList.add("caught");
+    setTimeout(() => {
+      caught = false;
+      mood.caught = false;
+      view.classList.remove("caught");
+      announced = "";
+    }, 900);
+    snapshot();
+  }
+
+  function startRhythm() {
+    if (flags.beat || overlayBusy) return;
+    overlayBusy = true;
+    mood.rhythm = "play";
+    announced = "";
+    held.clear();
+    if (source?.sim?.emg) source.clenchOff();
+    rhythmSession = rhythm.openRhythm(root, source, {
+      onPass() {
+        flags.beat = true;
+        mood.rhythm = "done";
+        overlayBusy = false;
+        rhythmSession = null;
+        snapshot();
+        chime();
+        announced = "";
+      },
+      onLeave() {
+        overlayBusy = false;
+        rhythmSession = null;
+        mood.rhythm = "";
+        announced = "";
+      },
+    });
+  }
+
+  function openGate() {
+    sheetKind = "gate";
+    sheet.hidden = false;
+    gate.openStub(fillSheet, {
+      onEnd() {
+        leaving = true;
+        onEnter(snapshot({ roomId: "ending" }));
+      },
+      onBack() {
+        closeSheet();
+        leaving = true;
+        const next = chase.meta.arrive;
+        onEnter(snapshot({ roomId: "parlor", ...next }));
+      },
+    });
   }
 
   function openSheet(kind) {
@@ -457,11 +543,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     );
   }
   function renderDesk() {
-    const title = sheetKind === "wardrobe" ? "衣櫃" : "書桌";
+    const titleText = sheetKind === "wardrobe" ? "衣櫃" : "書桌";
     const body = sheetKind === "wardrobe"
       ? "兩扇門關死。縫裡夾著一角黃紙，抽不出來。"
       : "螢幕是黑的，插座完全沒電。手機也按不亮。";
-    fillSheet([head(title), note(body)], [press("放下", closeSheet)]);
+    fillSheet([head(titleText), note(body)], [press("放下", closeSheet)]);
   }
   function tryLock() {
     if (ui.digits.join("") === "260") {
@@ -504,10 +590,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (k === "escape") {
       e.preventDefault();
       if (sheetKind) closeSheet();
-      else setMenu(!menuOpen);
+      else if (!overlayBusy) setMenu(!menuOpen);
       return;
     }
     if (e.code === "Space") {
+      if (overlayBusy) return;
       e.preventDefault();
       if (source?.sim?.emg) {
         if (e.type === "keydown" && !e.repeat) source.clenchOn();
@@ -515,18 +602,22 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       }
       return;
     }
-    if (!menuOpen && source?.sim?.eeg && e.type === "keydown" && !e.repeat) {
+    if (!menuOpen && !overlayBusy && source?.sim?.eeg && e.type === "keydown" && !e.repeat) {
       if (k === "f") { askedFocus = true; source.setEeg("focus"); announced = ""; }
-      if (k === "r") { source.setEeg("relax"); announced = ""; }
+      if (k === "r") { askedFocus = true; source.setEeg("relax"); announced = ""; }
+      if (k === "b") { source.blink(); }
     }
-    if (menuOpen || sheetKind) return;
+    if (menuOpen || sheetKind || overlayBusy) return;
+    if (e.type === "keydown") {
+      if (k === "=" || k === "+") { e.preventDefault(); setZoom(zoom + 0.2); return; }
+      if (k === "-" || k === "_") { e.preventDefault(); setZoom(zoom - 0.2); return; }
+      if (k === "0") { e.preventDefault(); setZoom(1); return; }
+    }
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
       e.preventDefault();
       if (e.type === "keydown") held.add(k);
       else held.delete(k);
-      return;
     }
-    try { ensureAudio(); } catch { /* 沒有聲音也不影響凝視 */ }
   }
 
   function setMenu(open) {
@@ -549,16 +640,16 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const ctx = ensureAudio();
     if (!ctx) return;
     try {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.value = volume;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-    osc.stop(ctx.currentTime + dur);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.value = volume;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+      osc.stop(ctx.currentTime + dur);
     } catch { /* 瀏覽器還沒允許出聲 */ }
   }
   function heartbeat(volume) { tone(48, 0.18, "sine", 0.05 * volume); tone(90, 0.08, "triangle", 0.03 * volume); }
@@ -571,114 +662,66 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
 
   act.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (roomId === "corridor" && !flags.beat) {
+      startRhythm();
+      return;
+    }
     openCurrent();
   });
 
-  function targetNow() {
-    return roomId === "bedroom" ? bedroomTarget(pose, flags, aim(pose)) : "";
-  }
   function openCurrent() {
-    const spot = targetNow();
+    const spot = bedroom.target(pose, flags, aim(pose));
     if (spot === "door" && flags.seen && flags.charm && !flags.stuck) { stickCharm(); return; }
     if (spot === "window") { ui.flip = false; openSheet("window"); return; }
     if (spot) openSheet(spot);
   }
 
   function onPointerDown(e) {
-    if (e.target.closest("button") || menuOpen || sheetKind || (roomId === "bedroom" && !flags.lit)) return;
+    if (e.target.closest("button") || menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit)) return;
     ensureAudio();
-    dragging = true;
     view.setPointerCapture?.(e.pointerId);
     view.requestPointerLock?.();
   }
   function onPointerMove(e) {
     const locked = document.pointerLockElement === view;
-    if (!locked && e.buttons !== 1) { dragging = false; return; }
-    if (menuOpen) return;
+    if (!locked && e.buttons !== 1) return;
+    if (menuOpen || overlayBusy) return;
     pose.yaw -= (e.movementX || 0) * 0.0022;
-    pose.pitch = clamp(pose.pitch - (e.movementY || 0) * 0.0022, -0.55, 0.55);
+    pose.pitch = clamp(pose.pitch - (e.movementY || 0) * 0.0022, -0.85, 0.65);
   }
-  function onPointerUp() { dragging = false; }
+  function onWheel(e) {
+    if (menuOpen || sheetKind || overlayBusy) return;
+    e.preventDefault();
+    setZoom(zoom + (e.deltaY < 0 ? 0.15 : -0.15));
+  }
 
   addEventListener("keydown", onKey);
   addEventListener("keyup", onKey);
   view.addEventListener("pointerdown", onPointerDown);
   view.addEventListener("pointermove", onPointerMove);
-  view.addEventListener("pointerup", onPointerUp);
+  view.addEventListener("wheel", onWheel, { passive: false });
   gear.addEventListener("click", () => setMenu(!menuOpen));
   saveBtn.addEventListener("click", () => { snapshot(); panelNote.textContent = "已存檔"; });
   resumeBtn.addEventListener("click", () => setMenu(false));
   leaveBtn.addEventListener("click", () => { snapshot(); onLeave(); });
   view.focus();
-  paint(look(pose), false, false);
+  if (roomId === "parlor") chase.paintMonster(built.monster, mood.threat, flags.hid);
+  paint(look(pose), false, false, "", false);
   requestAnimationFrame(frame);
 
   return {
     stop() {
       running = false;
       held.clear();
+      clearTimeout(blinkFlashTimer);
+      rhythmSession?.stop();
       dropSig.forEach((drop) => drop());
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKey);
+      view.removeEventListener("wheel", onWheel);
       if (source?.sim?.emg) source.clenchOff();
       if (document.pointerLockElement === view) document.exitPointerLock?.();
     },
-  };
-}
-
-function bedroomLine(flags, mood, target, focusing, source) {
-  const eegOn = !!(source?.state?.eeg_connected || source?.sim?.eeg);
-  const emgOn = !!(source?.state?.emg_connected || source?.sim?.emg);
-  if (!flags.read) {
-    if (!eegOn) return "伸手不見五指。腦波沒有接上，字浮不出來。";
-    return focusing ? "字慢慢清楚。" : "伸手不見五指。看著眼前，把注意力放上來。";
-  }
-  if (!flags.lit) {
-    if (!emgOn) return "字已經清楚。肌電沒有接上，握不住。";
-    return mood.grip > 0 ? "握住。" : "照那行字，握緊約一秒。";
-  }
-  if (target === "door") {
-    if (!flags.stuck) return "門上貼著「才」。貓眼正中間有個紅點。";
-    if (!flags.seen) return "綠符貼上了。貓眼還沒看清楚。";
-    if (!flags.door) return mood.push > 0 ? "門在動。" : "看著門，握緊，把它推開。";
-    return "門開了一條縫。往前走。";
-  }
-  if (target === "window") return flags.photo ? "黑布底下的全家福已經在口袋裡。" : "黑布下緣翹起來。可以掀開。";
-  if (target === "stand") return flags.charm ? "抽屜已經開過。" : "床頭櫃上鎖著。鬧鐘停在 02:05。";
-  if (target === "desk") return "電腦和插座都是死的。";
-  if (target === "wardrobe") return "衣櫃門縫夾著一角黃紙。";
-  return "床在左側，門在床尾。窗戶被黑布封死。";
-}
-
-function bedroomAct(flags, target, mood) {
-  if (!flags.lit || !target) return "";
-  if (target === "door") {
-    if (!flags.seen) return "看貓眼";
-    if (flags.charm && !flags.stuck) return "貼上綠符";
-    return "";
-  }
-  if (target === "window") return "掀開黑布";
-  if (target === "stand" && !flags.charm) return "轉開抽屜";
-  if (target === "desk" || target === "wardrobe") return "查看";
-  return "";
-}
-
-function bedroomTarget(pose, flags, gaze) {
-  if (!flags.lit) return "";
-  const near = HALF - 2.5;
-  if (gaze.north && pose.z < -near) return "door";
-  if (gaze.west && pose.x < -near) return "window";
-  if (gaze.east && pose.x > near) return "stand";
-  if (gaze.south && pose.z > near) return pose.x > 0.6 ? "wardrobe" : "desk";
-  return "";
-}
-
-function aim(pose) {
-  return {
-    north: Math.abs(wrap(pose.yaw)) < 0.7,
-    south: Math.abs(wrap(pose.yaw - Math.PI)) < 0.7,
-    east: Math.abs(wrap(pose.yaw - Math.PI / 2)) < 0.7,
-    west: Math.abs(wrap(pose.yaw + Math.PI / 2)) < 0.7,
   };
 }
 
@@ -723,231 +766,6 @@ function meter(label) {
   row.append(name, track);
   return { row, fill, name };
 }
-function readSense(source, askedFocus, menuOpen, sigState = { emg: false, p: null }) {
-  const st = source?.state || {};
-  const eegOn = !!(st.eeg_connected || source?.sim?.eeg);
-  const emgOn = !!(st.emg_connected || source?.sim?.emg);
-  const p = typeof st.p_focus === "number" ? st.p_focus : (typeof sigState.p === "number" ? sigState.p : 0);
-  const level = Math.max(0, Math.min(1, st.emg_level || 0));
-  const holding = !!st.emg_active || !!sigState.emg || (st.emg_hold_s || 0) >= 0.05 || level >= 0.42;
-  return {
-    eegOn,
-    emgOn,
-    p,
-    level,
-    focusing: !!(askedFocus && eegOn && p >= 0.55),
-    relaxing: !!(askedFocus && eegOn && p < 0.35),
-    gripping: !!(emgOn && !menuOpen && holding),
-  };
-}
-
-function caption(roomId, facing, focusing, relaxing, mood, flags) {
-  if (roomId === "corridor") {
-    if (mood.threat >= 1) return "祂抓住你了。你被退回走廊這一頭。";
-    if (mood.threat > 0.2 && relaxing) return `閉著眼。再撐一下　${Math.round(Math.min(1, mood.calm / 1.6) * 100)}%`;
-    if (mood.threat > 0.2) return "祂在看你。閉上眼，放鬆，不要再凝視。";
-    if (facing.north) return flags.hid
-      ? "貓眼後面空了。該記下的符號還沒寫。"
-      : "凝視貓眼會把祂引來。想活，就不要看。";
-    if (facing.south) return "後面是臥室。";
-    return "牆上寫著：想知道真相，就凝視祂。想活下去，就不要看祂。";
-  }
-  if (roomId === "parlor") {
-    if (facing.south) return "音樂盒停著。儀式節奏還沒寫，手冊也是空白的。";
-    if (facing.north) return "過去就是祭壇。";
-    return "客廳只剩音樂盒和一本空白手冊。";
-  }
-  if (facing.north) return "出口還沒有最後的順序。往前走，先離開這間。";
-  if (facing.south) return "後面是客廳。";
-  return "祭壇點著很多蠟燭。父母的錄音還沒放進來。";
-}
-
-function buildRoom(world, roomId) {
-  const s = (HALF * 2 + 0.4) * M;
-  const h = 3 * M;
-  const zWall = -HALF * M;
-  world.append(
-    face("floor", s, s, `translate(-50%, -50%) rotateX(90deg) translateZ(0px)`),
-    face("ceiling", s, s, `translate(-50%, -50%) rotateX(90deg) translateZ(${h}px)`),
-    face("wall north", s, h, `translate(-50%, -100%) translateZ(${zWall}px)`),
-    face("wall south", s, h, `translate(-50%, -100%) rotateY(180deg) translateZ(${zWall}px)`),
-    face("wall west", s, h, `translate(-50%, -100%) rotateY(90deg) translateZ(${zWall}px)`),
-    face("wall east", s, h, `translate(-50%, -100%) rotateY(-90deg) translateZ(${zWall}px)`),
-    door("north"),
-    door("south"),
-  );
-  skirt(world);
-  talismans(world, roomId === "altar" ? 6 : roomId === "bedroom" ? 0 : 3);
-  let monster = null;
-  if (roomId === "bedroom") {
-    const north = world.querySelector(".door.north");
-    const yellow = document.createElement("span");
-    yellow.className = "door-mark";
-    yellow.textContent = "才";
-    const green = document.createElement("span");
-    green.className = "door-mark green";
-    green.textContent = "开";
-    north.append(yellow, green, face("peephole", 28, 28, "translate(-50%, -20%)"));
-    world.append(face("opening", 100, 250, `translate(-50%, -108%) translateZ(${-HALF * M + 18}px)`));
-    world.append(face("doorslit", 90, 10, `translate(-50%, -100%) translateY(${-0.02 * M}px) translateZ(${-HALF * M + 36}px)`));
-    world.append(face("rug", 320, 220, `translate(-50%, -50%) rotateX(90deg) translateZ(4px)`));
-    furnishBedroom(world);
-  } else if (roomId === "corridor") {
-    world.append(peephole(), warning());
-    monster = creature();
-    world.append(monster);
-  } else if (roomId === "parlor") {
-    world.append(
-      musicBox(),
-      manual(),
-      face("candle", 28, 70, `translate(-50%, -100%) translateX(${-0.9 * M}px) translateY(${-0.1 * M}px)`),
-      face("candle", 28, 80, `translate(-50%, -100%) translateX(${0.9 * M}px) translateY(${-0.1 * M}px)`),
-    );
-  } else {
-    world.append(altarTable(), recorder());
-    for (const x of [-1.3, -0.65, 0.65, 1.3]) {
-      world.append(face("candle", 24, 64 + Math.abs(x) * 10, `translate(-50%, -100%) translateX(${x * M}px) translateY(${-0.55 * M}px) translateZ(${zWall + 80}px)`));
-    }
-  }
-  return { monster };
-}
-
-function peephole() {
-  return face("peephole", 36, 36, `translate(-50%, -50%) translateY(${-1.55 * M}px) translateZ(${-HALF * M + 20}px)`);
-}
-
-function warning() {
-  const board = face("warning", 220, 320, `translate(-50%, -70%) rotateY(-90deg) translateY(${-1.4 * M}px) translateZ(${-HALF * M + 16}px)`);
-  const ink = document.createElement("p");
-  ink.className = "ink shown warn";
-  for (const line of ["想知道真相", "就凝視祂", "想活下去", "就不要看祂"]) {
-    const span = document.createElement("span");
-    span.textContent = line;
-    ink.append(span);
-  }
-  board.append(ink);
-  return board;
-}
-
-function creature() {
-  const body = face("monster", 230, 520, `translate(-50%, -92%) translateY(${-0.15 * M}px) translateZ(${-1.35 * M}px)`);
-  const skull = document.createElement("span");
-  skull.className = "skull";
-  const left = document.createElement("span");
-  left.className = "arm left";
-  const right = document.createElement("span");
-  right.className = "arm right";
-  body.append(skull, left, right);
-  return body;
-}
-
-function musicBox() {
-  const box = face("music-box", 160, 200, `translate(-50%, -50%) rotateY(180deg) translateY(${-1.15 * M}px) translateZ(${-HALF * M + 18}px)`);
-  const cap = document.createElement("span");
-  cap.textContent = "音樂盒";
-  box.append(cap);
-  return box;
-}
-
-function manual() {
-  const book = face("manual", 180, 240, `translate(-50%, -50%) rotateY(180deg) translateX(${-1.15 * M}px) translateY(${-1.35 * M}px) translateZ(${-HALF * M + 16}px)`);
-  const cap = document.createElement("span");
-  cap.textContent = "空白";
-  book.append(cap);
-  return book;
-}
-
-function altarTable() {
-  return face("altar", 420, 220, `translate(-50%, -100%) translateY(${-0.15 * M}px) translateZ(${-HALF * M + 70}px)`);
-}
-
-function recorder() {
-  const box = face("recorder", 120, 70, `translate(-50%, -100%) translateY(${-0.72 * M}px) translateZ(${-HALF * M + 90}px)`);
-  const cap = document.createElement("span");
-  cap.textContent = "錄音";
-  box.append(cap);
-  return box;
-}
-
-function talismans(world, count) {
-  const spots = [-1.5, -0.4, 0.7, 1.5, -1.1, 1.1];
-  for (let i = 0; i < count; i++) {
-    const x = spots[i];
-    const wall = i % 2 === 0 ? "rotateY(180deg)" : "";
-    const z = -HALF * M + 10;
-    world.append(face("talisman", 46, 150, `translate(-50%, -100%) ${wall} translateX(${x * M}px) translateY(${-1.7 * M}px) translateZ(${z}px)`));
-  }
-}
-
-function door(dir) {
-  const spin = dir === "south" ? "rotateY(180deg)" : "";
-  return face(`door ${dir}`, 120, 260, `translate(-50%, -108%) ${spin} translateZ(${-HALF * M + 14}px)`);
-}
-
-function hits(x, z, roomId) {
-  return (SOLIDS[roomId] || []).some((b) => Math.abs(x - b.x) < b.hw + BODY && Math.abs(z - b.z) < b.hd + BODY);
-}
-
-function skirt(world) {
-  const len = HALF * 2 - 0.2;
-  box(world, "trim", 0, -HALF + 0.08, len, 0.16, 0.1);
-  box(world, "trim", 0, HALF - 0.08, len, 0.16, 0.1);
-  box(world, "trim", -HALF + 0.08, 0, 0.1, 0.16, len);
-  box(world, "trim", HALF - 0.08, 0, 0.1, 0.16, len);
-}
-
-function furnishBedroom(world) {
-  box(world, "bed", EAST, -0.25, 1.2, 0.5, 2.45);
-  box(world, "headboard", EAST, 1.02, 1.25, 0.95, 0.1);
-  box(world, "pillow", EAST, 0.72, 0.62, 0.14, 0.36, 0.5);
-  box(world, "nightstand", EAST, 1.55, 0.58, 0.58, 0.48);
-  box(world, "alarm", EAST - 0.08, 1.42, 0.26, 0.14, 0.06, 0.58);
-  box(world, "phone", EAST + 0.08, 1.66, 0.1, 0.02, 0.18, 0.58);
-  box(world, "desk", -1.3, SOUTH, 1.7, 0.74, 0.68);
-  box(world, "monitor", -1.3, SOUTH + 0.18, 0.72, 0.46, 0.08, 0.74);
-  box(world, "chair", -1.3, SOUTH - 0.85, 0.42, 0.48, 0.42);
-  box(world, "bookcase", 0.55, SOUTH, 0.74, 1.8, 0.4);
-  box(world, "wardrobe", 2.15, SOUTH - 0.05, 0.98, 1.95, 0.58);
-  box(world, "paper-corner", 2.48, SOUTH - 0.32, 0.05, 0.18, 0.02, 1.25);
-  decal(world, "window", -HALF + 0.04, 0.2, 1.45, 1.7, 0.2);
-  decal(world, "cloth", -HALF + 0.12, 0.2, 1.7, 2.05, 0.05);
-}
-
-function decal(parent, cls, x, z, w, h, lift) {
-  const g = document.createElement("div");
-  g.className = "prop";
-  g.style.transform = `translate3d(${x * M}px, ${-lift * M}px, ${z * M}px)`;
-  g.append(face(cls, w * M, h * M, `rotateY(90deg) translate(-50%, -100%)`));
-  parent.append(g);
-}
-
-function box(parent, cls, x, z, w, h, d, lift = 0) {
-  const g = document.createElement("div");
-  g.className = "prop";
-  g.style.transform = `translate3d(${x * M}px, ${-lift * M}px, ${z * M}px)`;
-  const W = w * M;
-  const H = h * M;
-  const D = d * M;
-  g.append(
-    face(`${cls} top`, W, D, `rotateX(90deg) translate(-50%, -50%) translateZ(${H}px)`),
-    face(`${cls} south`, W, H, `translate(-50%, -100%) translateZ(${D / 2}px)`),
-    face(`${cls} north`, W, H, `rotateY(180deg) translate(-50%, -100%) translateZ(${D / 2}px)`),
-    face(`${cls} east`, D, H, `rotateY(90deg) translate(-50%, -100%) translateZ(${W / 2}px)`),
-    face(`${cls} west`, D, H, `rotateY(-90deg) translate(-50%, -100%) translateZ(${W / 2}px)`),
-  );
-  parent.append(g);
-}
-
-function face(className, w, h, transform, origin) {
-  const el = document.createElement("div");
-  el.className = `face ${className}`;
-  el.style.width = `${w}px`;
-  el.style.height = `${h}px`;
-  if (origin) el.style.transformOrigin = origin;
-  el.style.transform = transform;
-  return el;
-}
-
 function button(text) {
   const node = document.createElement("button");
   node.type = "button";
@@ -955,22 +773,7 @@ function button(text) {
   node.textContent = text;
   return node;
 }
-
-function look(pose) {
-  return {
-    north: pose.z < -1.35 && Math.abs(wrap(pose.yaw)) < 0.75,
-    south: pose.z > 1.35 && Math.abs(wrap(pose.yaw - Math.PI)) < 0.75,
-  };
-}
-
-function axis(held, pos, pos2, neg, neg2) {
-  return (held.has(pos) || held.has(pos2) ? 1 : 0) - (held.has(neg) || held.has(neg2) ? 1 : 0);
-}
-
 function normalize(id) {
   if (id === "entrance") return "bedroom";
-  return ROOMS[id] ? id : "bedroom";
+  return LEVELS[id] ? id : "bedroom";
 }
-
-function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
-function wrap(rad) { return Math.atan2(Math.sin(rad), Math.cos(rad)); }
