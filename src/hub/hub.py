@@ -23,7 +23,7 @@ import numpy as np
 from ..calibration.profile import Profile
 from ..processing.blink import BlinkDetector
 from ..processing.eeg_state import EegStateEstimator, LinearModel
-from ..processing.emg import DEFAULT_OFF_THR, DEFAULT_ON_THR, ClenchDetector, EmgEnvelope
+from ..processing.emg import ClenchDetector, EmgEnvelope
 from ..signals.base import Source
 from .events import Event
 from ..signals.clock import now
@@ -104,10 +104,10 @@ class SignalHub:
         self.profile = profile
         if self.emg_source:
             self.envelope = EmgEnvelope(self.emg_source.fs)
-            # EMG 獨立使用固定預設參數（不套用校正檔），與 beat-game 分支一致。
+            e = profile.emg
             self.clench = ClenchDetector(
-                baseline=0.0, mvc=100.0,
-                on_thr=DEFAULT_ON_THR, off_thr=DEFAULT_OFF_THR)
+                baseline=e.get("baseline", 0.0), mvc=e.get("mvc", 100.0),
+                on_thr=e.get("on_thr", 0.25), off_thr=e.get("off_thr", 0.15))
         fs = self.eeg_source.fs if self.eeg_source else 512.0
         hard_thr = profile.blink.get("threshold")
         soft_cal = profile.blink.get("soft_threshold")       # 自然眨眼校正（怪物追擊用）

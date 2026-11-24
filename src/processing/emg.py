@@ -48,7 +48,7 @@ def envelope_offline(x: np.ndarray, fs: float = EMG_FS, **kwargs) -> np.ndarray:
     return EmgEnvelope(fs, **kwargs).process(x)
 
 
-# 即時握拳判定的預設門檻（握力比例）。遊戲一律使用這組值，不套用校正寫入的門檻。
+# 沒有校正資料時使用的握拳門檻（握力比例）。
 DEFAULT_ON_THR = 0.25
 DEFAULT_OFF_THR = 0.15
 
