@@ -21,7 +21,8 @@ export const meta = {
   title: "臥室",
   mood: "dark",
   clock: "",
-  arrive: { x: 0, z: 0.35, yaw: Math.PI, pitch: -0.12 },
+  // 在床邊靠床頭的地方醒來，面向床尾：右手邊是床，正前方偏左是房門（才、門縫的紅光）
+  arrive: { x: BED.x - BED.w / 2 - 0.42, z: 0.55, yaw: -0.5, pitch: -0.08 },
   exits: [{ dir: "north", to: "corridor" }],
   solids: [
     { x: BED.x, z: BED.z + 0.05, hw: BED.w / 2 + 0.02, hd: BED.l / 2 + 0.1 },     // 床含床頭板

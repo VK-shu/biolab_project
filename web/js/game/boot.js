@@ -4,6 +4,10 @@ import { connect } from '../signal.js';
 import { clearSave, loadSave, writeSave } from './save.js';
 import { mountRoom, roomTitle } from './room.js';
 import { ENDINGS } from './shared/clues.js';
+import { FLOW, LEVELS } from './levels/registry.js';
+
+// 新的一局從臥室的起始位置與視角開始
+const FRESH = { roomId: "bedroom", ...LEVELS.bedroom.meta.arrive, loops: 0, ending: null, flags: {}, clues: [] };
 
 const app = document.getElementById("app");
 // 校正項目分四組，可以只勾其中幾組重測（沒勾的沿用校正檔裡原本的值）。
@@ -74,7 +78,7 @@ function showMenu() {
     if (save && !confirm("開始新的一局會蓋過目前的存檔。")) return;
     clearSave();
     const player = save?.player || "p01";
-    enterRoom(writeSave({ player, roomId: "bedroom", x: 0, z: 0.35, yaw: Math.PI, pitch: 0.16, flags: {}, clues: [] }));
+    enterRoom(writeSave({ ...FRESH, player }));
   });
   cont.addEventListener("click", () => enterRoom(loadSave()));
   const named = info?.profile && !String(info.profile).startsWith("_") ? info.profile : "p01";
@@ -303,7 +307,7 @@ function showEnding(save) {
   again.type = "button";
   again.addEventListener("click", () => {
     clearSave();
-    enterRoom(writeSave({ player: save.player, roomId: "bedroom", x: 0, z: 0.35, yaw: Math.PI, pitch: 0.16, loops: 0, ending: null, flags: {}, clues: [] }));
+    enterRoom(writeSave({ ...FRESH, player: save.player }));
   });
   const menu = el("button", "btn", "結束遊戲（回主選單）");
   menu.type = "button";
@@ -314,11 +318,36 @@ function showEnding(save) {
   app.replaceChildren(root);
 }
 
+// 測試用：網址加 ?room=corridor（或 bedroom、parlor、altar）就直接進那一關，不經過選單。
+// 前面的關卡當作都過了，拿得到的線索（含鉛筆）都放進背包。會蓋掉目前的存檔。
+function jumpTo(id) {
+  const order = FLOW.indexOf(id);
+  const flags = {};
+  const clues = [];
+  if (order >= 1) {
+    Object.assign(flags, { read: true, lit: true, seen: true, photo: true, charm: true, stuck: true, door: true });
+    clues.push("peephole_p1", "family_photo", "python_manual", "green_charm", "pencil");
+  }
+  if (order >= 2) {
+    flags.beat = true;
+    clues.push("corridor_note");
+  }
+  if (order >= 3) flags.hid = true;
+  const player = loadSave()?.player || "p01";
+  clearSave();
+  return writeSave({ ...FRESH, player, roomId: id, ...LEVELS[id].meta.arrive, flags, clues });
+}
+
 async function boot() {
   try {
     source = await connect();
     info = source.info;
   } catch { /* 沒有電腦端也能看選單；房間裡改用鍵盤模擬 */ }
+  const jump = new URLSearchParams(location.search).get("room");
+  if (jump && LEVELS[jump]) {
+    enterRoom(jumpTo(jump));
+    return;
+  }
   showMenu();
 }
 

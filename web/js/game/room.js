@@ -170,9 +170,22 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     yaw: save.yaw ?? spec.arrive.yaw,
     pitch: save.pitch ?? spec.arrive.pitch,
   };
-  const limit = HALF - WALL;
-  pose.x = clamp(pose.x, -limit, limit);
-  pose.z = clamp(pose.z, -limit, limit);
+  // 可以走動的範圍：預設是房間內緣；長條形的房間用 meta.hx／hz，關卡也可以用 walkBounds(flags) 再收窄
+  // （例如走廊兩端的鬼打牆，條件達成前走不過去）。
+  const hx = spec.hx ?? HALF;
+  const hz = spec.hz ?? HALF;
+  function bounds() {
+    const b = level.walkBounds?.(flags) || {};
+    return {
+      minX: b.minX ?? -(hx - WALL),
+      maxX: b.maxX ?? hx - WALL,
+      minZ: b.minZ ?? -(hz - WALL),
+      maxZ: b.maxZ ?? hz - WALL,
+    };
+  }
+  const start = bounds();
+  pose.x = clamp(pose.x, start.minX, start.maxX);
+  pose.z = clamp(pose.z, start.minZ, start.maxZ);
   if (hits(pose.x, pose.z, spec.solids)) {
     pose.x = spec.arrive.x;
     pose.z = spec.arrive.z;
@@ -241,10 +254,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   let rhythmSession = null;
   let overlayBusy = false;
 
+  // 走廊的節奏遊戲不再一進來就自動開始：要玩家自己按「開始節奏」（之後改成點牆上的螢幕）。
+  // 這一下點擊也讓瀏覽器允許播放音樂。剛踏進走廊時，身後的房門砰一聲自己鎖上。
   if (roomId === "corridor" && !flags.beat) {
-    setTimeout(() => {
-      if (running && !flags.beat && !overlayBusy) startRhythm();
-    }, 600);
+    setTimeout(() => { if (running) { tone(52, 0.45, "sine", 0.16); tone(110, 0.12, "triangle", 0.05); } }, 250);
   }
   if (roomId === "altar") {
     setTimeout(() => {
@@ -275,8 +288,14 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const side = frozen ? 0 : axis(held, "d", "arrowright", "a", "arrowleft");
     const sin = Math.sin(pose.yaw);
     const cos = Math.cos(pose.yaw);
-    const nx = clamp(pose.x + (sin * up + cos * side) * SPEED * dt, -limit, limit);
-    const nz = clamp(pose.z + (-cos * up + sin * side) * SPEED * dt, -limit, limit);
+    const lim = bounds();
+    const wantX = pose.x + (sin * up + cos * side) * SPEED * dt;
+    const wantZ = pose.z + (-cos * up + sin * side) * SPEED * dt;
+    const nx = clamp(wantX, lim.minX, lim.maxX);
+    const nz = clamp(wantZ, lim.minZ, lim.maxZ);
+    // 頂到邊界時記一下，關卡可以據此顯示提示（走廊：黑暗擋住去路）
+    mood.bump = nx !== wantX || nz !== wantZ ? 1.8 : Math.max(0, (mood.bump || 0) - dt);
+    mood.age = (mood.age || 0) + dt;   // 進這個房間多久了（剛進來時的提示用）
     if (!hits(nx, pose.z, spec.solids)) pose.x = nx;
     if (!hits(pose.x, nz, spec.solids)) pose.z = nz;
     world.style.transform = `translateZ(${persp}px) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, ${EYE * M}px, ${-pose.z * M}px)`;
@@ -370,15 +389,18 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     paint(facing, focusing, relaxing, target, gripping, sense);
     if (changed) snapshot();
     if (!leaving && !caught && !menuOpen && !sheetKind && !overlayBusy) {
+      // 南北的出口是牆正中間的門；東西的出口是走到那一端的盡頭（走廊）
       const throughDoor = Math.abs(pose.x) < 0.48;
-      const exit = spec.exits.find((item) => throughDoor && facing[item.dir]
-        && (item.dir === "north" ? pose.z < -HALF + 1.05 : pose.z > HALF - 1.05));
+      const edge = bounds();
+      const atExit = {
+        north: throughDoor && facing.north && pose.z < -hz + 1.05,
+        south: throughDoor && facing.south && pose.z > hz - 1.05,
+        west: gaze.west && pose.x < edge.minX + 0.4,
+        east: gaze.east && pose.x > edge.maxX - 0.4,
+      };
+      const exit = spec.exits.find((item) => atExit[item.dir]);
       if (exit) {
-        const allowed = level.canExit
-          ? (exit.dir === "north" || exit.dir === "south"
-            ? level.canExit(flags, exit.dir)
-            : level.canExit(flags))
-          : true;
+        const allowed = level.canExit ? level.canExit(flags, exit.dir) : true;
         if (allowed) {
           leaving = true;
           if (exit.to === "ending") {
@@ -389,9 +411,6 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
             onEnter(snapshot({ roomId: exit.to, ...next }));
           }
           return;
-        }
-        if (roomId === "corridor" && exit.dir === "north" && !flags.beat && !overlayBusy) {
-          startRhythm();
         }
       }
     }

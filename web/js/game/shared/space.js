@@ -50,44 +50,47 @@ export function decal(parent, cls, x, z, w, h, lift, wall = "west") {
   return g;
 }
 
-export function door(dir) {
+// 門開在北牆或南牆上。hz 是房間南北向的半寬，x 是門在牆上的東西向位置（預設正中間）。
+export function door(dir, hz = HALF, x = 0) {
   const spin = dir === "south" ? "rotateY(180deg)" : "";
-  return face(`door ${dir}`, 120, 260, `translate(-50%, -108%) ${spin} translateZ(${-HALF * M + 14}px)`);
+  return face(`door ${dir}`, 120, 260, `translate(-50%, -108%) translateX(${x * M}px) ${spin} translateZ(${-hz * M + 14}px)`);
 }
 
-export function skirt(world) {
-  const len = HALF * 2 - 0.2;
-  box(world, "trim", 0, -HALF + 0.08, len, 0.16, 0.1);
-  box(world, "trim", 0, HALF - 0.08, len, 0.16, 0.1);
-  box(world, "trim", -HALF + 0.08, 0, 0.1, 0.16, len);
-  box(world, "trim", HALF - 0.08, 0, 0.1, 0.16, len);
+// 踢腳板。hx、hz 是房間東西向、南北向的半寬（公尺），方形房間兩個一樣。
+export function skirt(world, hx = HALF, hz = hx) {
+  box(world, "trim", 0, -hz + 0.08, hx * 2 - 0.2, 0.16, 0.1);
+  box(world, "trim", 0, hz - 0.08, hx * 2 - 0.2, 0.16, 0.1);
+  box(world, "trim", -hx + 0.08, 0, 0.1, 0.16, hz * 2 - 0.2);
+  box(world, "trim", hx - 0.08, 0, 0.1, 0.16, hz * 2 - 0.2);
 }
 
-export function talismans(world, count) {
+export function talismans(world, count, hz = HALF) {
   const spots = [-1.5, -0.4, 0.7, 1.5, -1.1, 1.1];
   for (let i = 0; i < count; i++) {
     const x = spots[i];
     const wall = i % 2 === 0 ? "rotateY(180deg)" : "";
-    world.append(face("talisman", 46, 150, `translate(-50%, -100%) ${wall} translateX(${x * M}px) translateY(${-1.7 * M}px) translateZ(${-HALF * M + 10}px)`));
+    world.append(face("talisman", 46, 150, `translate(-50%, -100%) ${wall} translateX(${x * M}px) translateY(${-1.7 * M}px) translateZ(${-hz * M + 10}px)`));
   }
 }
 
-export function shell(world, { southDoor = true, marks = 0 } = {}) {
-  const s = (HALF * 2 + 0.4) * M;
+// 房間外殼：地板、天花板、四面牆、門、踢腳板。預設是 HALF 見方；
+// 走廊這種長條形用 hx（東西向半寬）、hz（南北向半寬）分開給，關卡的 meta 也要寫同樣的 hx、hz。
+export function shell(world, { southDoor = true, northDoor = true, southDoorX = 0, marks = 0, hx = HALF, hz = HALF } = {}) {
+  const w = (hx * 2 + 0.4) * M;   // 東西向：南北牆、地板、天花板的寬
+  const d = (hz * 2 + 0.4) * M;   // 南北向：東西牆的寬、地板與天花板的深
   const h = 3 * M;
-  const zWall = -HALF * M;
   world.append(
-    face("floor", s, s, `translate(-50%, -50%) rotateX(90deg) translateZ(0px)`),
-    face("ceiling", s, s, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-h}px)`),
-    face("wall north", s, h, `translate(-50%, -100%) translateZ(${zWall}px)`),
-    face("wall south", s, h, `translate(-50%, -100%) rotateY(180deg) translateZ(${zWall}px)`),
-    face("wall west", s, h, `translate(-50%, -100%) rotateY(90deg) translateZ(${zWall}px)`),
-    face("wall east", s, h, `translate(-50%, -100%) rotateY(-90deg) translateZ(${zWall}px)`),
-    door("north"),
+    face("floor", w, d, `translate(-50%, -50%) rotateX(90deg) translateZ(0px)`),
+    face("ceiling", w, d, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-h}px)`),
+    face("wall north", w, h, `translate(-50%, -100%) translateZ(${-hz * M}px)`),
+    face("wall south", w, h, `translate(-50%, -100%) rotateY(180deg) translateZ(${-hz * M}px)`),
+    face("wall west", d, h, `translate(-50%, -100%) rotateY(90deg) translateZ(${-hx * M}px)`),
+    face("wall east", d, h, `translate(-50%, -100%) rotateY(-90deg) translateZ(${-hx * M}px)`),
   );
-  if (southDoor) world.append(door("south"));
-  skirt(world);
-  if (marks) talismans(world, marks);
+  if (northDoor) world.append(door("north", hz));
+  if (southDoor) world.append(door("south", hz, southDoorX));
+  skirt(world, hx, hz);
+  if (marks) talismans(world, marks, hz);
 }
 
 export function hits(x, z, solids) {

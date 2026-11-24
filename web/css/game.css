@@ -172,6 +172,75 @@
   transition: opacity 1.1s ease;
 }
 .fp.dark .veil { opacity: 0.88; }
+/* 走廊：斑駁的白色油漆牆，只有正中間一盞頂燈照得到，其他地方都沉在黑暗裡。
+   牆、地板、天花板的寬度是 32.4 公尺，燈在 50%：離燈 0.8 公尺內全亮（47.5%～52.5%），
+   2.5 公尺外已經很暗（42.3%、57.7%），8 公尺外全黑（25.3%、74.7%）。臥室的門離燈 9 公尺，在全黑裡。 */
+.fp.room-corridor .veil { opacity: 0.22; }
+.fp.room-corridor .wall.north, .fp.room-corridor .wall.south {
+  background:
+    linear-gradient(90deg, #000 0%, #000 25.3%, rgba(0, 0, 0, 0.97) 30%, rgba(0, 0, 0, 0.93) 34.6%, rgba(0, 0, 0, 0.82) 39.2%,
+      rgba(0, 0, 0, 0.6) 42.3%, rgba(0, 0, 0, 0.3) 45.1%, transparent 47.5%, transparent 52.5%, rgba(0, 0, 0, 0.3) 54.9%,
+      rgba(0, 0, 0, 0.6) 57.7%, rgba(0, 0, 0, 0.82) 60.8%, rgba(0, 0, 0, 0.93) 65.4%, rgba(0, 0, 0, 0.97) 70%, #000 74.7%, #000 100%),
+    /* 燈光：偏黃、有點病態的光，從燈下往外散 */
+    radial-gradient(ellipse 4% 90% at 50% 0%, rgba(255, 196, 80, 0.38), transparent 75%),
+    radial-gradient(ellipse 7% 100% at 50% 30%, rgba(255, 186, 60, 0.14), transparent 80%),
+    /* 下半部：1 公尺高的木頭護牆板，上緣一條壓條，木板一片片深淺不一，有水漬，貼地的地方爛黑 */
+    linear-gradient(#2a1c11, #1a110a) 0 calc(100% - 140px) / 100% 7px no-repeat,
+    radial-gradient(ellipse 40px 60px at 50% 100%, rgba(8, 6, 3, 0.8), transparent 70%) 0 100% / 190px 140px repeat-x,
+    radial-gradient(ellipse 16px 44px at 50% 35%, rgba(18, 12, 6, 0.5), transparent 70%) 37px 100% / 130px 140px repeat-x,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0 2px, transparent 2px 24px) 0 100% / 100% 140px no-repeat,
+    repeating-linear-gradient(90deg, #4a3522 0 26px, #3d2a1a 26px 52px, #46311f 52px 78px, #362516 78px 104px) 0 100% / 100% 140px no-repeat,
+    /* 上半部：斑駁的白色油漆牆（鉛筆彩蛋畫在這裡），越靠近護牆板越髒 */
+    linear-gradient(180deg, transparent 45%, rgba(40, 32, 24, 0.4) 66%),
+    radial-gradient(ellipse 60px 44px at 30% 40%, rgba(84, 74, 58, 0.32), transparent 70%) 0 0 / 230px 300px,
+    radial-gradient(ellipse 34px 70px at 70% 62%, rgba(70, 60, 46, 0.28), transparent 70%) 0 0 / 370px 330px,
+    radial-gradient(ellipse 22px 16px at 50% 50%, rgba(214, 208, 192, 0.5), transparent 70%) 0 0 / 150px 190px,
+    linear-gradient(180deg, #b6ae9c, #8c8576);
+}
+.fp.room-corridor .wall.east, .fp.room-corridor .wall.west { background: #000; }
+.fp.room-corridor .floor {
+  background:
+    linear-gradient(90deg, #000 0%, #000 25.3%, rgba(0, 0, 0, 0.95) 34.6%, rgba(0, 0, 0, 0.75) 42.3%, transparent 48%,
+      transparent 52%, rgba(0, 0, 0, 0.75) 57.7%, rgba(0, 0, 0, 0.95) 65.4%, #000 74.7%, #000 100%),
+    radial-gradient(ellipse 3.5% 60% at 50% 50%, rgba(255, 196, 80, 0.32), transparent 80%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0 2px, transparent 2px 84px),
+    linear-gradient(#4b4238, #3a322a);
+}
+.fp.room-corridor .ceiling {
+  background:
+    linear-gradient(90deg, #000 0%, #000 38%, transparent 46.5%, transparent 53.5%, #000 62%, #000 100%),
+    radial-gradient(ellipse 3% 70% at 50% 50%, rgba(255, 196, 80, 0.42), transparent 80%),
+    #3a352d;
+}
+/* 門和踢腳板不吃牆上的漸層，在走廊裡直接壓暗，不然會在黑暗裡浮出來 */
+.fp.room-corridor .trim { background: #0c0a08; }
+.fp.room-corridor .door { filter: brightness(0.12); }
+/* 吸頂燈：乳白色的燈罩，周圍一圈光暈 */
+/* 吸頂燈：發黃的燈罩，裡面積著幾隻死蟲的黑影；偶爾不規則地閃暗一下，整條走廊跟著暗（.veil 同一個節奏） */
+.ceiling-lamp {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 36% 42%, rgba(70, 45, 10, 0.75) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 58% 60%, rgba(70, 45, 10, 0.7) 0 1px, transparent 2px),
+    radial-gradient(circle at 63% 34%, rgba(70, 45, 10, 0.6) 0 2px, transparent 3px),
+    radial-gradient(circle at 45% 45%, rgba(110, 80, 20, 0.35), transparent 55%),
+    radial-gradient(circle, #fff1b0 0 28%, #ffd24d 55%, #c8901e 76%, transparent 80%);
+  box-shadow: 0 0 46px 20px rgba(255, 196, 70, 0.42);
+  animation: lamp-flicker 9s steps(1, end) infinite;
+}
+.fp.room-corridor .veil { animation: hall-dim 9s steps(1, end) infinite; }
+@keyframes lamp-flicker {
+  0%, 61%, 62.2%, 63.4%, 87%, 88%, 100% { opacity: 1; }
+  61.5% { opacity: 0.35; }
+  62.8% { opacity: 0.55; }
+  87.4% { opacity: 0.5; }
+}
+@keyframes hall-dim {
+  0%, 61%, 62.2%, 63.4%, 87%, 88%, 100% { opacity: 0.22; }
+  61.5% { opacity: 0.55; }
+  62.8% { opacity: 0.45; }
+  87.4% { opacity: 0.45; }
+}
 .fp.dim .veil { opacity: 0.18; }
 .fp.hall .veil { opacity: 0.62; }
 .fp.room-altar .veil { background: #140806; opacity: 0.5; }

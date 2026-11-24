@@ -6,7 +6,7 @@
 import { nowS } from "../../../clock.js";
 import { CHALLENGES } from "../../../config.js";
 import { h } from "../../../ui.js";
-import { HALF, M, face, shell } from "../../shared/space.js";
+import { M, face, shell } from "../../shared/space.js";
 
 const CHART_URL = "/rhythm/beats.json";
 const AUDIO_URL = "/rhythm/track";
@@ -37,27 +37,39 @@ function reshapeWindows(chart) {
   });
 }
 
+// 走廊：東西向的長條，約 2 公尺寬、32 公尺長。正中間一盞頂燈，燈下的北牆之後要放智慧家庭螢幕；
+// 只有燈下一小塊是亮的，三公尺外幾乎全黑。臥室的門在南牆偏東、離燈 9 公尺的黑暗裡，
+// 玩家從那裡出來，只看得到遠處那一點燈光，背後的門已經反鎖。
+// 鬼打牆：往左或往右走到 WALK 公尺就被黑暗擋住。目前先以「節奏過關」暫代「看完電子日記」，
+// 過關後左邊（西）的黑暗散開，走到盡頭進客廳。
+const HX = 16;         // 走廊東西向半長（公尺）；牆會一直延伸進黑暗裡
+const HZ = 1.0;        // 南北向半寬
+const WALK = 11;       // 鬼打牆的位置
+const DOOR_X = 9;      // 臥室的門在南牆上的位置
+
 export const meta = {
   id: "corridor",
   folder: "02_rhythm",
   title: "走廊",
   mood: "hall",
   clock: "3:33",
-  arrive: { x: 0, z: 1.05, yaw: 0, pitch: 0.08 },
-  exits: [
-    { dir: "south", to: "bedroom" },
-    { dir: "north", to: "parlor" },
-  ],
+  hx: HX,
+  hz: HZ,
+  arrive: { x: DOOR_X, z: 0.4, yaw: -Math.PI / 2, pitch: 0 },
+  exits: [{ dir: "west", to: "parlor" }],
   solids: [],
 };
 
 export function build(world) {
-  shell(world, { southDoor: true, marks: 3 });
-  const boxFace = face("music-box", 160, 200, `translate(-50%, -50%) rotateY(180deg) translateY(${-1.15 * M}px) translateZ(${-HALF * M + 18}px)`);
+  shell(world, { southDoor: true, northDoor: false, southDoorX: DOOR_X, marks: 0, hx: HX, hz: HZ });
+  // 頂燈：天花板正中間一盞圓形吸頂燈
+  world.append(face("ceiling-lamp", 46, 46, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-3 * M + 3}px)`));
+  // 音樂盒與警語先暫時掛在正前方的牆上（之後換成智慧家庭螢幕）
+  const boxFace = face("music-box", 160, 200, `translate(-50%, -50%) translateY(${-1.15 * M}px) translateZ(${-HZ * M + 18}px)`);
   const cap = document.createElement("span");
   cap.textContent = "音樂盒";
   boxFace.append(cap);
-  const board = face("warning", 220, 280, `translate(-50%, -70%) rotateY(-90deg) translateY(${-1.4 * M}px) translateZ(${-HALF * M + 16}px)`);
+  const board = face("warning", 220, 280, `translate(-50%, -70%) translateX(${1.9 * M}px) translateY(${-1.4 * M}px) translateZ(${-HZ * M + 16}px)`);
   const ink = document.createElement("p");
   ink.className = "ink shown warn";
   for (const line of ["聽見敲擊", "就跟著節奏", "握拳回應"]) {
@@ -70,16 +82,23 @@ export function build(world) {
   return {};
 }
 
+// 鬼打牆：左右都只能走到 WALK；過關後（暫代看完日記）左邊放行，可以一路走到西端的出口
+export function walkBounds(flags) {
+  return { minX: flags.beat ? undefined : -WALK, maxX: WALK };
+}
+
 export function canExit(flags, dir) {
-  if (dir === "north") return !!flags.beat;
-  return true;
+  if (dir === "west") return !!flags.beat;
+  return false;
 }
 
 export function line(flags, mood) {
   if (mood.rhythm === "play") return "跟著節拍握拳。圓點出力，長條要抓住。";
   if (mood.rhythm === "fail") return "沒過。再來一次。";
-  if (flags.beat) return "節奏對上了。往前走進客廳。";
-  return "門外傳來規律敲擊。走到前方，音樂盒會要你跟著打。";
+  if (mood.bump > 0) return "再往前全是黑的。走了幾步，好像又回到原地。";
+  if (!flags.beat && (mood.age || 0) < 4) return "身後的房門「砰」地一聲，自己鎖上了。";
+  if (flags.beat) return "節奏對上了。左邊的黑暗散開了一些。";
+  return "走廊只有一盞燈，兩頭黑得看不見盡頭。前面傳來規律的敲擊聲。";
 }
 
 export function senseNeed(flags, mood) {
@@ -345,10 +364,22 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
       playbackBegun = nowS();
       scheduleAuto();
     }).catch(() => {
+      // 瀏覽器常常要等玩家點過畫面才肯出聲；按「再試一次」本身就算點擊，通常第二次就播得起來
       running = false;
-      live.textContent = "音樂沒有播起來，請再試一次";
+      stuck("音樂沒有播起來。", true);
     });
     raf = requestAnimationFrame(frame);
+  }
+
+  // 卡住時（音樂播不起來、譜讀不到）給玩家按鈕，不會整個卡在覆蓋層裡
+  function stuck(text, canRetry) {
+    live.textContent = text;
+    const buttons = [h("button", { type: "button", class: "btn", onclick: () => { close(); onLeave?.(); } }, "先離開")];
+    if (canRetry) {
+      buttons.unshift(h("button", { type: "button", class: "btn primary", onclick: () => { result.hidden = true; start(); } }, "再試一次"));
+    }
+    result.replaceChildren(h("h2", {}, text), ...buttons);
+    result.hidden = false;
   }
 
   function onKeyDown(e) {
@@ -404,7 +435,7 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
       start();
     })
     .catch(() => {
-      if (!closed) live.textContent = "節拍譜沒有讀到。請確認電腦端還在執行。";
+      if (!closed) stuck("節拍譜沒有讀到。請確認電腦端還在執行。", false);
     });
 
   return { stop: close };
