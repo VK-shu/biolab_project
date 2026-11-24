@@ -407,6 +407,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.classList.toggle("open", roomId === "bedroom" && flags.door);
     view.classList.toggle("took-pencil", clues.has("pencil"));
     view.classList.toggle("drawer-open", roomId === "bedroom" && flags.charm);
+    view.classList.toggle("cloth-lifted", roomId === "bedroom" && flags.photo);
     omen.style.opacity = roomId === "bedroom" && !flags.lit ? String(mood.ink) : "0";
     gazeDot.hidden = !(roomId === "bedroom" && !flags.read && !menuOpen && !sheetKind);
     gazeDot.classList.toggle("hot", focusing);
@@ -691,6 +692,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const buttons = [press(ui.flip ? "看正面" : "翻到背面", () => { ui.flip = !ui.flip; renderPhoto(); })];
     const bits = [head("全家福"), card, media.el];
     if (!flags.photo) {
+      bits.splice(1, 0, note("掀開黑布，玻璃上貼滿了舊報紙。報紙和玻璃中間夾著一張照片。"));
       buttons.unshift(press("收進背包", () => {
         flags.photo = true;
         collectClue("family_photo");

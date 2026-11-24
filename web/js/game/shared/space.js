@@ -47,6 +47,7 @@ export function decal(parent, cls, x, z, w, h, lift, wall = "west") {
   g.style.transform = `translate3d(${x * M}px, ${-lift * M}px, ${z * M}px)`;
   g.append(face(cls, w * M, h * M, `translate(-50%, -100%) ${FACE_ROOM[wall]}`));
   parent.append(g);
+  return g;
 }
 
 export function door(dir) {

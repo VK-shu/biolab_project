@@ -9,6 +9,7 @@ const STAND = { x: IN - 0.275, z: 1.55, w: 0.55, d: 0.62, h: 0.66 };
 const DESK = { x: -1.3, z: IN - 0.34, w: 1.7, d: 0.68, h: 0.74 };
 // 正前方的牆、書桌右手邊；窗台比桌面高一點
 const WINDOW = { x: DESK.x - DESK.w / 2 - 0.7 - 0.55, w: 1.1, h: 1.1, lift: 0.95 };
+const CHAIR = { x: DESK.x, z: DESK.z - DESK.d / 2 - 0.2 };   // 椅子靠在書桌前，座板前緣快碰到桌子
 const OUTLET_X = DESK.x - DESK.w / 2 - 0.3;   // 書桌和窗戶之間的牆上插座
 const SWITCH = { x: 0.8, lift: 1.15 };        // 門的右手邊（從房間裡看）的電燈開關
 const SHELF = { x: 0.6, z: IN - 0.18, w: 1.1, d: 0.36, h: 2.0 };
@@ -26,7 +27,7 @@ export const meta = {
     { x: BED.x, z: BED.z + 0.05, hw: BED.w / 2 + 0.02, hd: BED.l / 2 + 0.1 },     // 床含床頭板
     { x: STAND.x, z: STAND.z, hw: STAND.w / 2 + 0.05, hd: STAND.d / 2 + 0.05 },
     { x: DESK.x, z: DESK.z, hw: 0.9, hd: 0.38 },
-    { x: DESK.x, z: DESK.z - 0.85, hw: 0.26, hd: 0.26 },
+    { x: CHAIR.x, z: CHAIR.z, hw: 0.26, hd: 0.26 },
     { x: SHELF.x, z: SHELF.z, hw: SHELF.w / 2 + 0.03, hd: SHELF.d / 2 + 0.04 },
     { x: WARDROBE.x, z: WARDROBE.z, hw: 0.52, hd: 0.34 },
   ],
@@ -87,7 +88,15 @@ export function build(world) {
   box(world, "manual", DESK.x + 0.44, DESK.z - 0.1, 0.17, 0.03, 0.24, DESK.h);
   box(world, "penholder", DESK.x + 0.58, DESK.z + 0.12, 0.1, 0.13, 0.1, DESK.h);   // 拿走鉛筆後由 .took-pencil 藏起來
   box(world, "pencil", DESK.x + 0.6, DESK.z + 0.11, 0.018, 0.2, 0.018, DESK.h + 0.02);
-  box(world, "chair", DESK.x, DESK.z - 0.85, 0.42, 0.48, 0.42);
+  // 木椅：座板、四支椅腳，靠背在遠離書桌的那一側（後腳往上延伸成靠背的柱子）
+  const seatH = 0.46;
+  box(world, "chair", CHAIR.x, CHAIR.z, 0.42, 0.04, 0.42, seatH - 0.04);
+  for (const sx of [-1, 1]) {
+    box(world, "chair", CHAIR.x + sx * 0.18, CHAIR.z + 0.18, 0.035, seatH - 0.04, 0.035);
+    box(world, "chair", CHAIR.x + sx * 0.18, CHAIR.z - 0.18, 0.035, 0.92, 0.035);
+  }
+  box(world, "chair", CHAIR.x, CHAIR.z - 0.18, 0.36, 0.08, 0.02, 0.8);
+  box(world, "chair", CHAIR.x, CHAIR.z - 0.18, 0.36, 0.05, 0.02, 0.62);
 
   // 桌下：主機（電源鍵沒亮）和地上的延長線；延長線的線沿著牆腳接到書桌右邊的牆上插座
   box(world, "pc", DESK.x + 0.5, DESK.z + 0.06, 0.2, 0.42, 0.46);
@@ -109,20 +118,135 @@ export function build(world) {
   box(world, "wardrobe", WARDROBE.x, WARDROBE.z, WARDROBE.w, 1.95, WARDROBE.d);
   box(world, "paper-corner", WARDROBE.x, WARDROBE.z - WARDROBE.d / 2 - 0.012, 0.05, 0.18, 0.02, 1.25);
 
-  // 窗戶在書桌右手邊，整面被黑布封住；黑布比窗框大一圈
-  decal(world, "window", WINDOW.x, HALF - 0.04, WINDOW.w, WINDOW.h, WINDOW.lift, "south");
-  decal(world, "cloth", WINDOW.x, HALF - 0.12, WINDOW.w + 0.2, WINDOW.h + 0.25, WINDOW.lift - 0.1, "south");
+  // 窗戶在書桌右手邊，玻璃上貼滿報紙；外面整面被黑布和膠帶封住，黑布比窗框大一圈。
+  // 右下角那條膠帶沒貼，布角微微翹起，看得到底下的報紙；掀過之後翹得更開（.cloth-lifted）
+  const glass = decal(world, "window", WINDOW.x, HALF - 0.04, WINDOW.w, WINDOW.h, WINDOW.lift, "south");
+  fillNewspaper(glass.querySelector(".window"));
+  const clothW = WINDOW.w + 0.2;
+  const clothH = WINDOW.h + 0.25;
+  const cloth = decal(world, "cloth", WINDOW.x, HALF - 0.12, clothW, clothH, WINDOW.lift - 0.1, "south");
+  const flap = document.createElement("i");
+  flap.className = "cloth-flap";
+  cloth.querySelector(".cloth").append(flap);
+  // 封住黑布的不是膠帶，是一條條撕下來的舊報紙，兩端是撕破的毛邊。
+  // 上緣三條用紅墨水各寫一個字，連起來是「不要看」；左下那條有一塊褐色污漬。
+  const tape = decal(world, "tape-layer", WINDOW.x, HALF - 0.13, clothW, clothH, WINDOW.lift - 0.1, "south");
+  const tornRand = seeded(2050308);
+  const jag = () => Math.round(tornRand() * 8);
+  const torn = (upright) => (upright
+    ? `polygon(0% ${jag()}%, 33% ${jag()}%, 66% ${jag()}%, 100% ${jag()}%, 100% ${100 - jag()}%, 66% ${100 - jag()}%, 33% ${100 - jag()}%, 0% ${100 - jag()}%)`
+    : `polygon(${jag()}% 0%, ${100 - jag()}% 0%, ${100 - jag()}% 33%, ${100 - jag()}% 66%, ${100 - jag()}% 100%, ${jag()}% 100%, ${jag()}% 66%, ${jag()}% 33%)`);
+  // [左 %, 上 %, 寬 px, 高 px, 角度, 紅字, 污漬]：上緣三條、左右兩側、下緣兩條，都跨過布邊貼到牆上
+  const strips = [
+    [10, -8, 16, 46, -6, "不"], [45, -9, 16, 48, 4, "要"], [80, -8, 16, 46, 8, "看"],
+    [-9, 21, 46, 16, 3], [-8, 66, 44, 16, -5], [87, 24, 46, 16, -4],
+    [14, 87, 16, 44, 5, "", true], [50, 88, 16, 42, -3],
+  ];
+  for (const [l, t, w, h, deg, ink, stain] of strips) {
+    const s = document.createElement("i");
+    s.className = stain ? "tape-strip stained" : "tape-strip";
+    s.style.cssText = `left:${l}%;top:${t}%;width:${w}px;height:${h}px;transform:rotate(${deg}deg);clip-path:${torn(h > w)}`;
+    if (ink) {
+      const mark = document.createElement("b");
+      mark.className = "tape-ink";
+      mark.textContent = ink;
+      s.append(mark);
+    }
+    tape.querySelector(".tape-layer").append(s);
+  }
+
+  // 門縫滲進來的線香煙。每一縷飄完一輪，就重新隨機換位置、路線、高度和速度，不會一直重複同一條路；
+  // 換的時候剛好是透明的，看不出跳動。門打開後就不畫。
+  const smoke = face("door-smoke", 140, 220, `translate(-50%, -100%) translateZ(${-HALF * M + 30}px)`);
+  const drift = (wisp, first) => {
+    const r = (a, b) => a + Math.random() * (b - a);
+    wisp.style.left = `${r(12, 88).toFixed(1)}%`;
+    wisp.style.setProperty("--sway", `${r(-18, 18).toFixed(0)}px`);
+    wisp.style.setProperty("--dx", `${r(-34, 34).toFixed(0)}px`);
+    wisp.style.setProperty("--rise", `${r(-210, -120).toFixed(0)}px`);
+    wisp.style.setProperty("--peak", r(0.55, 1).toFixed(2));
+    wisp.style.animationDuration = `${r(5.5, 9.5).toFixed(2)}s`;
+    wisp.style.animationDelay = `${(first ? r(0, 6) : r(0, 1.5)).toFixed(2)}s`;
+    wisp.style.animationName = "none";
+    void wisp.offsetWidth;            // 讓瀏覽器重新開始這段動畫
+    wisp.style.animationName = "";
+  };
+  for (let i = 0; i < 6; i++) {
+    const wisp = document.createElement("i");
+    wisp.addEventListener("animationend", () => drift(wisp, false));
+    smoke.append(wisp);
+    drift(wisp, true);
+  }
+  world.append(smoke);
   return {};
+}
+
+// 固定種子的亂數（0 到 1）：同一個種子每次載入排出來都一樣，房間不會每次長得不同。
+function seeded(seed) {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return s / 2147483647;
+  };
+}
+
+// 窗戶玻璃上貼的舊報紙：三張互相疊著、稍微歪斜，每張有報頭、標題、兩欄內文，有的配一張照片。
+// 內文是隨機英文字（固定亂數種子），只是讓它看起來像報紙；標題之後可以換成跟劇情有關的。
+// 先用兩倍大小排版（.news-wall 縮成一半），字才排得出來。
+function fillNewspaper(glass) {
+  const rand = seeded(19970605);
+  const WORDS = ("the of and to in a is that for it as was with be by on not this are or from at which but have "
+    + "they were there one all their been has would when who will more no if out said what up about into than them "
+    + "can only other new some could time these two may then first any now such like over even most made after also "
+    + "did many before must through back years where much way well down should because each just those people how "
+    + "little state good very make world still own see work long here get both between life being under never day "
+    + "same another know while last might great old year off come since against right used take three town night "
+    + "river temple bridge power rain council police school market late family house street local report").split(" ");
+  const sentence = () => {
+    const n = 6 + Math.floor(rand() * 10);
+    const words = Array.from({ length: n }, () => WORDS[Math.floor(rand() * WORDS.length)]);
+    words[0] = words[0][0].toUpperCase() + words[0].slice(1);
+    return `${words.join(" ")}.`;
+  };
+  const sheets = [
+    { mast: "THE EVENING POST", head: "POWER OUTAGES SPREAD ACROSS TOWN", x: -14, y: -10, w: 196, h: 236, rot: -3, img: true },
+    { mast: "MORNING HERALD", head: "RESIDENTS REPORT CHANTING AFTER MIDNIGHT", x: 138, y: -6, w: 184, h: 240, rot: 4, img: false },
+    // 下面這張最寬，蓋住右下角（黑布翹起來時露出的就是這一張）
+    { mast: "THE DAILY TRIBUNE", head: "OLD TEMPLE TO REOPEN NEXT MONTH", x: -8, y: 148, w: 330, h: 184, rot: 1.5, img: true },
+  ];
+  const wall = document.createElement("div");
+  wall.className = "news-wall";
+  for (const s of sheets) {
+    const sheet = document.createElement("div");
+    sheet.className = "news-sheet";
+    sheet.style.cssText = `left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;transform:rotate(${s.rot}deg)`;
+    const mast = document.createElement("b");
+    mast.className = "news-mast";
+    mast.textContent = s.mast;
+    const meta = document.createElement("i");
+    meta.className = "news-meta";
+    meta.textContent = `VOL. ${20 + Math.floor(rand() * 20)} · NO. ${100 + Math.floor(rand() * 200)}`;
+    const head = document.createElement("strong");
+    head.className = "news-head";
+    head.textContent = s.head;
+    const body = document.createElement("div");
+    body.className = "news-body";
+    if (s.img) {
+      const img = document.createElement("span");
+      img.className = "news-img";
+      body.append(img);
+    }
+    body.append(Array.from({ length: 14 }, sentence).join(" "));
+    sheet.append(mast, meta, head, body);
+    wall.append(sheet);
+  }
+  glass.append(wall);
 }
 
 // 書櫃正面排書：每層的書寬窄、高低、顏色都不同，有的層中間空一段、有的放一疊平躺的書或一本斜靠的書。
 // 用固定的亂數種子，每次載入長得一樣。
 function fillShelf(front, rows = 5) {
-  let seed = 20261124;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
+  const rand = seeded(20261124);
   const palette = ["#4a2620", "#26323c", "#5c4c30", "#2a1d15", "#1f2d25", "#3c2a3a", "#4f3f2c", "#38302a", "#1d2430", "#5a3a2a"];
   const pick = () => palette[Math.floor(rand() * palette.length)];
   const inner = SHELF.w * M - 20;    // 扣掉外框與左右留白
@@ -213,7 +337,7 @@ export function line(flags, mood, spot, focusing, source) {
     return "門開了一條縫。往前走。";
   }
   if (spot === "window") return flags.photo ? "黑布底下的全家福已經在口袋裡。" : "黑布下緣翹起來。可以掀開。";
-  if (spot === "stand") return flags.charm ? "抽屜已經開過。" : "床頭櫃上鎖著。鬧鐘停在 02:05。";
+  if (spot === "stand") return flags.charm ? "抽屜已經開過。手機還是按不亮。" : "床頭櫃的抽屜上了鎖。手機怎麼按都不亮，鬧鐘停在 02:05。";
   if (spot === "desk") return "電腦、延長線和插座都是死的。鍵盤旁壓著一本 Python 手冊。";
   if (spot === "wardrobe") return "衣櫃門縫夾著一角黃紙。";
   return "床在左側，門在床尾。窗戶被黑布封死。";
