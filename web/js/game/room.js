@@ -8,7 +8,7 @@ import * as rhythm from "./levels/02_rhythm/index.js";
 import * as chase from "./levels/03_chase/index.js";
 import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
-import { CLUES, PYTHON_MANUAL, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
+import { BOOKS, CLUES, HOMEWORK, P1_STORY, PYTHON_MANUAL, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
 import {
   EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
 } from "./shared/space.js";
@@ -636,6 +636,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const clue = clueOf(id);
     if (!clue) return;
     if (id === "python_manual") { renderManual(fromBag ? true : null); return; }
+    if (id === "homework") { renderHomework(fromBag ? true : null); return; }
+    if (BOOKS.some((b) => b.id === id)) { renderBook(id, fromBag ? true : null); return; }
     collectClue(id);
     sheetKind = "clue";
     sheet.hidden = false;
@@ -662,6 +664,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (kind === "window" || kind === "photo") renderPhoto();
     else if (kind === "stand" || kind === "drawer") renderDrawer();
     else if (kind === "lid") renderLid();
+    else if (kind === "shelf") renderShelf();
     else renderDesk();
   }
   // 走廊螢幕的蓋子：三位數密碼鎖，點數字轉動，按「打開」試。密碼藏在頂燈的閃法裡。
@@ -720,9 +723,24 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     sheet.replaceChildren(body, actions(...buttons));
   }
   function renderDoor() {
-    const bits = [head("房門"), eyeBox(), note(flags.seen
-      ? "貓眼裡那道類人形的黑影拖行而過後，門外傳來一聲沉悶的撞擊，緊接著指甲刮擦門板，一路向走廊深處遠去。剛才過去的那是什麼？爸媽的腳步聲根本不是那樣。門上貼著「才」，鎖被死死卡住。窗戶全用黑布封死，連 Python 都寫在照片背面。他們到底在隱瞞什麼？我必須離開這裡。"
-      : "湊近貓眼。正中間有個小紅點。看著它，把注意力放上去。")];
+    const bits = [head("房門"), eyeBox()];
+    if (flags.seen) {
+      // 劇情 p1：黑影拖過 → 很輕的孩童聲音慢慢浮現 → 主角的獨白
+      bits.push(note(P1_STORY.narration));
+      P1_STORY.voices.forEach((v, i) => {
+        const voice = note(`「${v}」`);
+        voice.classList.add("voice-line");
+        voice.style.animationDelay = `${1.2 + i * 1.6}s`;
+        bits.push(voice);
+      });
+      for (const t of P1_STORY.thoughts) {
+        const thought = note(`「${t}」`);
+        thought.classList.add("thought-line");
+        bits.push(thought);
+      }
+    } else {
+      bits.push(note("湊近貓眼。正中間有個小紅點。看著它，把注意力放上去。"));
+    }
     let media = null;
     if (flags.seen) {
       media = renderClueMedia(clueOf("peephole_p1"));
@@ -822,17 +840,155 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       return;
     }
     const hasPencil = clues.has("pencil");
-    const buttons = [press(clues.has("python_manual") ? "再翻 Python 手冊" : "翻開 Python 手冊", () => renderManual(null))];
+    const buttons = [
+      press(clues.has("python_manual") ? "再翻 Python 手冊" : "翻開 Python 手冊", () => renderManual(null)),
+      press(clues.has("homework") ? "再看一次作業紙" : "看那張作業紙", () => renderHomework(null)),
+    ];
     if (!hasPencil) buttons.push(press("拿走鉛筆", takePencil));
     buttons.push(press("放下", closeSheet));
     fillSheet(
       [
         head("書桌"),
-        note("螢幕是黑的。按了桌下主機的電源鍵沒有反應，延長線的開關也不亮，牆上的插座完全沒電。鍵盤旁壓著一本舊的 Python 手冊，內頁折了一角。"),
+        note("螢幕是黑的。按了桌下主機的電源鍵沒有反應，延長線的開關也不亮，牆上的插座完全沒電。"),
+        note("鍵盤旁壓著一本舊的 Python 手冊，內頁折了一角。另一邊攤著一張泛黃的作業紙，是小學時寫的。"),
         note(justTook ? "鉛筆收進口袋了。" : hasPencil ? "筆筒空了。" : "螢幕旁的筆筒裡插著一支 HB 鉛筆。"),
       ],
       buttons,
     );
+  }
+  // 小學的家庭作業「我們這一家」：稚嫩的字、全家人的插畫，日期用紅筆圈起來（也是走廊蓋子密碼的提示）。
+  // 從書桌開啟可返回書桌，從背包開啟可返回背包。
+  function renderHomework(fromBag) {
+    collectClue("homework");
+    sheetKind = fromBag === null ? "desk" : "clue";
+    sheet.hidden = false;
+    announced = "";
+    const paper = document.createElement("div");
+    paper.className = "homework-paper";
+    const top = document.createElement("div");
+    top.className = "homework-top";
+    const title = document.createElement("b");
+    title.className = "homework-title";
+    title.textContent = HOMEWORK.title;
+    const date = document.createElement("span");
+    date.className = "homework-date";
+    date.textContent = HOMEWORK.date;
+    top.append(title, date);
+    paper.append(top);
+    HOMEWORK.rows.forEach(([who, say], i) => {
+      const row = document.createElement("p");
+      row.className = "homework-row";
+      row.style.transform = `rotate(${[-0.6, 0.5, -0.3][i]}deg)`;
+      const name = document.createElement("b");
+      name.textContent = who;
+      row.append(name, document.createElement("br"), say);
+      paper.append(row);
+    });
+    const end = document.createElement("p");
+    end.className = "homework-row homework-end";
+    end.textContent = HOMEWORK.ending;
+    paper.append(end, homeworkDrawing());
+    const buttons = [];
+    if (fromBag) buttons.push(press("返回背包", openBag));
+    else buttons.push(press("返回書桌", () => openSheet("desk")));
+    buttons.push(press("關閉", closeSheet));
+    fillSheet([head("家庭作業"), paper], buttons);
+  }
+  // 作業紙下方的蠟筆畫：三個牽著手的人（爸爸、我、媽媽），旁邊一棟小房子。之後可以換成組員畫的圖。
+  function homeworkDrawing() {
+    const wrapEl = document.createElement("div");
+    wrapEl.className = "homework-drawing";
+    wrapEl.innerHTML = `
+      <svg viewBox="0 0 300 130" aria-label="三個牽著手的人，旁邊是一棟小房子">
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+          <circle cx="32" cy="24" r="11" stroke="#e0a33a"/>
+          <path d="M32 6v-4M32 46v-4M14 24h-4M54 24h-4M19 11l-3-3M45 37l3 3M45 11l3-3M19 37l-3 3" stroke="#e0a33a" stroke-width="2"/>
+          <circle cx="70" cy="48" r="9" stroke="#3a6bb0"/>
+          <path d="M70 57l1 30M71 87l-8 26M71 87l9 26M70 66l-14 12M70 66l26 6" stroke="#3a6bb0"/>
+          <circle cx="112" cy="66" r="7" stroke="#3f8f4a"/>
+          <path d="M112 73l-1 22M111 95l-6 18M111 95l7 18M112 80l-16 -8M112 80l18 -6" stroke="#3f8f4a"/>
+          <circle cx="152" cy="50" r="9" stroke="#c4456b"/>
+          <path d="M152 59l-1 26M151 85l-10 28h22l-10 -28M152 68l-22 6M152 68l13 12" stroke="#c4456b"/>
+          <path d="M205 70l35 -30 36 30" stroke="#c0392b"/>
+          <path d="M212 70v43h58v-43" stroke="#8e5a2b"/>
+          <path d="M233 113v-24h15v24" stroke="#8e5a2b" stroke-width="2.5"/>
+          <path d="M8 116q140 -6 286 0" stroke="#5a9a3c" stroke-width="2"/>
+        </g>
+      </svg>`;
+    return wrapEl;
+  }
+  // 書櫃：塞滿了書，其中三本的書背特別舊，看得出常被拿出來。點書背就能讀。
+  function renderShelf() {
+    sheetKind = "shelf";
+    const spines = document.createElement("div");
+    spines.className = "shelf-books";
+    for (const b of BOOKS) {
+      const spine = document.createElement("button");
+      spine.type = "button";
+      spine.className = `shelf-book ${b.id}`;
+      spine.textContent = b.title;
+      if (clues.has(b.id)) spine.classList.add("read");
+      spine.addEventListener("click", () => renderBook(b.id, null));
+      spines.append(spine);
+    }
+    fillSheet(
+      [head("書櫃"), note("滿滿一櫃子的書，大多是爸爸的。其中三本的書背磨得特別舊，看得出最近常被拿出來翻。"), spines, note("點書背可以翻開來看。")],
+      [press("放下", closeSheet)],
+    );
+  }
+  // 一本書的內頁：書的外觀一句、內文；有紅筆底線與潦草字跡的照樣畫出來；日記一天一段。
+  function renderBook(id, fromBag) {
+    const book = BOOKS.find((b) => b.id === id);
+    if (!book) return;
+    collectClue(id);
+    sheetKind = fromBag === null ? "shelf" : "clue";
+    sheet.hidden = false;
+    announced = "";
+    const page = document.createElement("div");
+    page.className = `book-page ${id}`;
+    for (const text of book.lines || []) {
+      const p = document.createElement("p");
+      p.textContent = text;
+      page.append(p);
+    }
+    if (book.underline) {
+      const p = document.createElement("p");
+      const mark = document.createElement("u");
+      mark.className = "book-underline";
+      mark.textContent = book.underline;
+      p.append(mark);
+      page.append(p);
+    }
+    if (book.scribble) {
+      const s = document.createElement("p");
+      s.className = "book-scribble";
+      s.textContent = `「${book.scribble}」`;
+      page.append(s);
+    }
+    for (const [day, text] of book.entries || []) {
+      const entry = document.createElement("div");
+      entry.className = "diary-entry";
+      const d = document.createElement("b");
+      d.textContent = day;
+      entry.append(d);
+      for (const lineText of text.split("\n")) {
+        const p = document.createElement("p");
+        p.textContent = lineText;
+        entry.append(p);
+      }
+      page.append(entry);
+    }
+    if (book.end) {
+      const p = document.createElement("p");
+      p.className = "book-end";
+      p.textContent = book.end;
+      page.append(p);
+    }
+    const buttons = [];
+    if (fromBag) buttons.push(press("返回背包", openBag));
+    else buttons.push(press("放回書櫃", () => openSheet("shelf")));
+    buttons.push(press("關閉", closeSheet));
+    fillSheet([head(`《${book.title}》`), note(book.look), page], buttons);
   }
   function takePencil() {
     collectClue("pencil");

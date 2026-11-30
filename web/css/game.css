@@ -578,6 +578,154 @@
 .py-code { background: rgba(0, 0, 0, 0.45); color: var(--bone); }
 .py-out { background: rgba(0, 0, 0, 0.25); color: #7cd4a6; }
 .py-entry p.py-hint { margin-top: 6px; color: #ff7a5c; font-style: italic; }
+
+/* 劇情 p1：門外極輕的孩童聲音，慢慢浮現；主角的獨白 */
+.sheet-note.voice-line {
+  margin-left: 18px;
+  color: #b9c4c9;
+  font-style: italic;
+  letter-spacing: 0.2em;
+  opacity: 0;
+  animation: voice-in 2.4s ease forwards;
+}
+@keyframes voice-in {
+  0% { opacity: 0; filter: blur(2px); }
+  60% { opacity: 0.55; filter: blur(0.6px); }
+  100% { opacity: 0.7; filter: blur(0); }
+}
+.sheet-note.thought-line { color: var(--paper); }
+
+/* 書桌上的作業紙（3D）：泛黃的橫線紙 */
+.homework { background: #d9cfb5; }
+.homework.top {
+  background:
+    radial-gradient(circle at 70% 78%, rgba(196, 69, 107, 0.6) 0 2px, transparent 3px),
+    radial-gradient(circle at 45% 76%, rgba(58, 107, 176, 0.6) 0 2px, transparent 3px),
+    repeating-linear-gradient(180deg, transparent 0 4px, rgba(90, 110, 150, 0.35) 4px 5px),
+    #ddd2b6;
+}
+
+/* 家庭作業：橫線紙、稚嫩的字（標楷體加一點歪斜）、日期用紅筆圈起來、下方是蠟筆畫 */
+.homework-paper {
+  position: relative;
+  margin: 4px 0 6px;
+  padding: 14px 18px 10px 40px;
+  color: #2d2a3a;
+  font-family: "DFKai-SB", "BiauKai", "KaiTi", "STKaiti", serif;
+  background:
+    linear-gradient(90deg, transparent 30px, rgba(200, 70, 60, 0.45) 30px 31px, transparent 31px),
+    repeating-linear-gradient(180deg, transparent 0 25px, rgba(90, 110, 150, 0.35) 25px 26px),
+    linear-gradient(170deg, #efe6cf, #d8cba8);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  transform: rotate(-0.6deg);
+}
+.homework-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.homework-title { font-size: 26px; letter-spacing: 0.25em; }
+.homework-date {
+  padding: 4px 12px;
+  border: 3px solid rgba(196, 40, 32, 0.85);
+  border-radius: 50% / 46%;
+  color: #b3261e;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transform: rotate(-4deg);
+}
+.homework-row { margin: 0 0 6px; font-size: 17px; line-height: 26px; }
+.homework-row b { font-size: 18px; }
+.homework-end { font-size: 19px; color: #6a2a3a; }
+.homework-drawing svg { display: block; width: 100%; max-width: 360px; margin: 2px auto 0; }
+
+/* 書櫃上那三本常被翻動的書（立體）：泛黃磨損、被抽出一半的；紅底燙金、凸出一截的；平放在層板上的深褐色日記本。
+   跟旁邊積灰的書比，這三本顏色乾淨、亮一點，書背有書名標籤 */
+.key-book { background: #2a1d14; }
+.key-book.top { background: #e2d7ba; }
+.key-book.key-revival.north {
+  background:
+    linear-gradient(rgba(64, 42, 16, 0.7), rgba(64, 42, 16, 0.7)) center 18% / 62% 15% no-repeat,
+    radial-gradient(ellipse at 50% 60%, rgba(70, 48, 20, 0.35), transparent 60%),
+    linear-gradient(90deg, #b39758, #ecd69e 50%, #b39758);
+}
+.key-book.key-revival.east, .key-book.key-revival.west { background: linear-gradient(#cdb57c, #a98f57); }
+.key-book.key-taboo.north {
+  background:
+    linear-gradient(#e6c25a, #e6c25a) center 34% / 54% 14% no-repeat,
+    linear-gradient(transparent 9%, #e6c25a 9% 12%, transparent 12% 87%, #e6c25a 87% 90%, transparent 90%),
+    linear-gradient(90deg, #7e2a1c, #c4402e 50%, #7e2a1c);
+}
+.key-book.key-taboo.east, .key-book.key-taboo.west { background: linear-gradient(#a8382a, #7e2a1c); }
+/* 日記平放：正面是細細的書脊，頂面是封面，橫著一條綁帶 */
+.key-book.key-diary.north { background: linear-gradient(90deg, #5a3420, #9a6238 50%, #5a3420); }
+.key-book.key-diary.top {
+  background:
+    linear-gradient(90deg, transparent 58%, #2a170d 58% 64%, transparent 64%),
+    linear-gradient(135deg, #8a5630, #5e3820);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.key-book.key-diary.east, .key-book.key-diary.west { background: #e2d7ba; }
+
+/* 書櫃畫面：三本書立在一片層板上，從底部對齊；書背高度配合書名長度，書名一行排完 */
+.shelf-books {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px auto 12px;
+  padding: 0 24px;
+  width: fit-content;
+  border-bottom: 9px solid #4a3322;
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.45);
+}
+.shelf-book {
+  width: 46px;
+  padding: 14px 0;
+  border: 0;
+  border-radius: 3px 3px 0 0;
+  cursor: pointer;
+  color: #efe3c4;
+  font-family: "DFKai-SB", "BiauKai", "KaiTi", serif;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  box-shadow: inset -4px 0 0 rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+.shelf-book.book_revival {
+  height: 168px;
+  color: #2b2214;
+  background: radial-gradient(ellipse at 50% 30%, rgba(60, 40, 20, 0.45), transparent 60%), linear-gradient(90deg, #a08550, #d6bf86 50%, #a08550);
+}
+.shelf-book.book_taboo {
+  width: 42px;
+  height: 196px;
+  background:
+    linear-gradient(transparent 7%, #e0bc55 7% 9%, transparent 9% 91%, #e0bc55 91% 93%, transparent 93%),
+    linear-gradient(90deg, #6e2418, #a8382a 50%, #6e2418);
+}
+.shelf-book.father_diary { width: 52px; height: 140px; background: linear-gradient(90deg, #4a2a16, #7a4a28 50%, #4a2a16); }
+.shelf-book:hover { transform: translateY(-6px); }
+.shelf-book.read { opacity: 0.8; }
+
+/* 書的內頁：泛黃的紙；爸爸用紅筆畫的底線與旁邊潦草的字；日記一天一段 */
+.book-page {
+  margin: 4px 0 6px;
+  padding: 16px 20px;
+  color: #2a2318;
+  font-family: "DFKai-SB", "BiauKai", "KaiTi", "STKaiti", serif;
+  font-size: 17px;
+  line-height: 1.9;
+  background: linear-gradient(165deg, #e6d9b8, #c9b88f);
+  box-shadow: inset 0 0 30px rgba(90, 60, 20, 0.35), 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.book-page p { margin: 0 0 6px; }
+.book-underline { text-decoration: none; border-bottom: 2px solid rgba(190, 30, 24, 0.85); padding-bottom: 1px; }
+.book-scribble { margin-top: 8px; color: #a8231b; font-size: 19px; transform: rotate(-3deg); transform-origin: left center; }
+.book-page.father_diary { background: linear-gradient(165deg, #ece3cc, #d4c6a2); }
+.diary-entry { margin-bottom: 12px; }
+.diary-entry b { display: block; color: #4a3220; font-size: 15px; letter-spacing: 0.08em; }
+.book-end { margin-top: 10px; color: #6b5a40; font-size: 15px; font-style: italic; }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
 .sheet-actions .btn { margin: 0; }
 .eye {

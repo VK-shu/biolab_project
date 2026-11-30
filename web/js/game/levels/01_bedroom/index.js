@@ -21,8 +21,8 @@ export const meta = {
   title: "臥室",
   mood: "dark",
   clock: "",
-  // 在床邊靠床頭的地方醒來，面向床尾：右手邊是床，正前方偏左是房門（才、門縫的紅光）
-  arrive: { x: BED.x - BED.w / 2 - 0.42, z: 0.55, yaw: -0.5, pitch: -0.08 },
+  // 在床邊靠床頭的地方醒來，背對床、面向房間的另一頭
+  arrive: { x: BED.x - BED.w / 2 - 0.42, z: 0.55, yaw: -Math.PI / 2, pitch: -0.08 },
   exits: [{ dir: "north", to: "corridor" }],
   solids: [
     { x: BED.x, z: BED.z + 0.05, hw: BED.w / 2 + 0.02, hd: BED.l / 2 + 0.1 },     // 床含床頭板
@@ -86,6 +86,8 @@ export function build(world) {
   box(world, "monitor", DESK.x, DESK.z + 0.2, 0.92, 0.54, 0.05, DESK.h + 0.1);
   box(world, "keyboard", DESK.x, DESK.z - 0.12, 0.48, 0.025, 0.16, DESK.h);
   box(world, "mouse", DESK.x - 0.36, DESK.z - 0.1, 0.06, 0.03, 0.1, DESK.h);
+  // 滑鼠右邊攤著一張小學的作業紙「我們這一家」
+  box(world, "homework", DESK.x - 0.62, DESK.z - 0.06, 0.21, 0.004, 0.297, DESK.h);
   box(world, "manual", DESK.x + 0.44, DESK.z - 0.1, 0.17, 0.03, 0.24, DESK.h);
   box(world, "penholder", DESK.x + 0.58, DESK.z + 0.12, 0.1, 0.13, 0.1, DESK.h);   // 拿走鉛筆後由 .took-pencil 藏起來
   box(world, "pencil", DESK.x + 0.6, DESK.z + 0.11, 0.018, 0.2, 0.018, DESK.h + 0.02);
@@ -116,6 +118,7 @@ export function build(world) {
   // 書櫃、衣櫃：背面貼前面的牆；黃紙夾在衣櫃兩扇門中間的縫
   const shelf = box(world, "bookcase", SHELF.x, SHELF.z, SHELF.w, SHELF.h, SHELF.d);
   fillShelf(shelf.querySelector(".bookcase.north"));
+  addKeyBooks(world);
   box(world, "wardrobe", WARDROBE.x, WARDROBE.z, WARDROBE.w, 1.95, WARDROBE.d);
   box(world, "paper-corner", WARDROBE.x, WARDROBE.z - WARDROBE.d / 2 - 0.012, 0.05, 0.18, 0.02, 1.25);
 
@@ -180,6 +183,33 @@ export function build(world) {
   }
   world.append(smoke);
   return {};
+}
+
+// 書櫃第二層（大約眼睛高度）最左邊那三本常被翻動的書：《亡靈復甦之書》《民間禁忌與異象紀錄》《父親的日記》。
+// 做成真的立體書，比其他書大本、顏色亮，而且擺法跟旁邊整齊的書不一樣，像剛被拿出來翻過、隨手放回去：
+// 亡靈復甦之書被抽出一半，民間禁忌也凸出來一截，父親的日記平放在層板上。
+// w 是左右寬、h 是高、d 是前後深，out 是書背比書櫃正面凸出多少（公尺）。
+// 位置依書櫃正面的排版算（CSS：外框 8px、每層左右留白 2px、層板 7px、五層平均分）。
+const KEY_ROW = 1;
+const KEY_BOOKS = [
+  { cls: "key-revival", w: 0.06, h: 0.31, d: 0.22, out: 0.1 },
+  { cls: "key-taboo", w: 0.055, h: 0.3, d: 0.22, out: 0.06 },
+  { cls: "key-diary", w: 0.17, h: 0.045, d: 0.24, out: 0.08 },
+];
+const KEY_GAP_PX = 2;
+const KEY_SPACE_PX = Math.round(KEY_BOOKS.reduce((s, b) => s + b.w * M + KEY_GAP_PX, 0)) + 10;
+function addKeyBooks(world) {
+  const rowH = (SHELF.h * M - 16) / 5;
+  const boardTop = 8 + rowH * (KEY_ROW + 1) - 7;          // 這一層層板上緣，離書櫃頂端幾 px
+  const lift = SHELF.h - boardTop / M;
+  const faceZ = SHELF.z - SHELF.d / 2;                    // 書櫃正面
+  let left = 10;                                          // 從正面左緣算起（面向書櫃時的左手邊）
+  for (const b of KEY_BOOKS) {
+    const centerPx = left + (b.w * M) / 2;
+    const frontZ = faceZ - b.out;
+    box(world, `key-book ${b.cls}`, SHELF.x + SHELF.w / 2 - centerPx / M, frontZ + b.d / 2, b.w, b.h, b.d, lift);
+    left += b.w * M + KEY_GAP_PX;
+  }
 }
 
 // 固定種子的亂數（0 到 1）：同一個種子每次載入排出來都一樣，房間不會每次長得不同。
@@ -267,7 +297,7 @@ function fillShelf(front, rows = 5) {
     row.className = "shelf-row";
     const items = [];
     const fill = inner * (0.5 + rand() * 0.45);
-    let used = 0;
+    let used = r === KEY_ROW ? KEY_SPACE_PX : 0;
     while (used < fill) {
       const w = 3 + Math.round(rand() * 5);
       items.push(spine(w, 55 + rand() * 38, rand() < 0.5));
@@ -293,6 +323,13 @@ function fillShelf(front, rows = 5) {
     } else if (end < 0.6) {
       items[items.length - 1].classList.add("lean");
     }
+    if (r === KEY_ROW) {
+      // 這一層最左邊留空給那三本立體的書（addKeyBooks），平面的書從它們右邊開始排
+      const room = document.createElement("span");
+      room.className = "shelf-gap";
+      room.style.width = `${KEY_SPACE_PX}px`;
+      items.unshift(room);
+    }
     row.append(...items);
     front.append(row);
   }
@@ -315,6 +352,7 @@ export function target(pose, flags, gaze) {
     if (pose.x < WINDOW.x + WINDOW.w / 2 + 0.2) return "window";
     if (pose.x < -0.25) return "desk";
     if (pose.x > 1.4) return "wardrobe";
+    return "shelf";
   }
   return "";
 }
@@ -339,8 +377,9 @@ export function line(flags, mood, spot, focusing, source) {
   }
   if (spot === "window") return flags.photo ? "黑布底下的全家福已經在口袋裡。" : "黑布下緣翹起來。可以掀開。";
   if (spot === "stand") return flags.charm ? "抽屜已經開過。手機還是按不亮。" : "床頭櫃的抽屜上了鎖。手機怎麼按都不亮，鬧鐘停在 02:05。";
-  if (spot === "desk") return "電腦、延長線和插座都是死的。鍵盤旁壓著一本 Python 手冊。";
+  if (spot === "desk") return "電腦、延長線和插座都是死的。桌上有一本 Python 手冊和一張舊作業紙。";
   if (spot === "wardrobe") return "衣櫃門縫夾著一角黃紙。";
+  if (spot === "shelf") return "書櫃塞滿了書。有三本的書背磨得特別舊。";
   return "床在左側，門在床尾。窗戶被黑布封死。";
 }
 
@@ -355,6 +394,7 @@ export function actLabel(flags, spot) {
   if (spot === "window") return "掀開黑布";
   if (spot === "stand" && !flags.charm) return "轉開抽屜";
   if (spot === "desk" || spot === "wardrobe") return "查看";
+  if (spot === "shelf") return "查看書櫃";
   return "";
 }
 
