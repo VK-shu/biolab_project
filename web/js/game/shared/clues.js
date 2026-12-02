@@ -69,7 +69,8 @@ export const CLUES = [
     summary: "門外拖行而過的黑影、刮擦聲，還有小孩喊爸爸的聲音。",
     text: [P1_STORY.narration, P1_STORY.voices.map((v) => `「${v}」`).join(" "), ...P1_STORY.thoughts.map((t) => `「${t}」`)].join("\n\n"),
     image: "/assets/clues/l1_peephole.png",
-    audio: "/assets/audio/l1_peephole.mp3",
+    audio: "/assets/audio/l1_peephole.mp3?v=2",
+    auto: "door",
   },
   {
     id: "family_photo",
@@ -118,8 +119,8 @@ export const CLUES = [
     title: "綠色符紙（开）",
     summary: "床頭櫃密碼 260 抽屜裡的綠符，與房門「才」字符紙形狀相同。",
     text: "形狀與房門上黃符相同的綠色符紙，上面寫著「开」。貼到門上與「才」字對上後，才能推開房門。",
-    image: "/assets/clues/l1_charm.png",
-    audio: "/assets/audio/l1_charm.mp3",
+    image: "/assets/clues/l1_paper_kai.png",
+    portrait: true,
   },
   {
     id: "corridor_note",
@@ -196,6 +197,7 @@ export function renderClueMedia(clue) {
     const img = document.createElement("img");
     img.src = clue.image;
     img.alt = clue.title;
+    if (clue.portrait) frame.classList.add("portrait-shot");
     img.addEventListener("error", () => {
       frame.classList.add("missing");
       frame.innerHTML = `<span>圖片預留位</span><small>${clue.image.replace(/^\//, "")}</small>`;
@@ -204,7 +206,7 @@ export function renderClueMedia(clue) {
     wrap.append(frame);
   }
 
-  if (clue.audio) {
+  if (clue.audio && clue.auto !== "door") {
     const bar = document.createElement("div");
     bar.className = "clue-audio";
     const playBtn = document.createElement("button");

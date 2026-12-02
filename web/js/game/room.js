@@ -17,6 +17,9 @@ export function roomTitle(id) {
   return titleOf(id);
 }
 
+// 開門錄音放在房間外面。走進走廊時房間會拆掉，錄音要繼續播到「爸爸」結束。
+let doorClip = null;
+
 export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const roomId = normalize(save.roomId);
   const level = LEVELS[roomId] || LEVELS.bedroom;
@@ -27,6 +30,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     seen: !!save.flags?.seen,
     photo: !!save.flags?.photo,
     charm: !!save.flags?.charm,
+    drawer: !!save.flags?.drawer,   // 抽屜已解開，綠符還沒收進背包
     stuck: !!save.flags?.stuck,
     door: !!save.flags?.door,
     lid: !!save.flags?.lid,       // 走廊螢幕的蓋子打開了
@@ -201,7 +205,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     ink: flags.read ? 1 : 0,
     grip: 0,
     push: 0,
-    see: flags.seen ? 1 : 0,
+    see: 0,
+    peek: false,
     dial: 0,
     dialHold: 0,
     dialLocked: false,
@@ -222,7 +227,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       clearTimeout(blinkFlashTimer);
       blinkFlashTimer = setTimeout(() => blinkTag.classList.remove("flash"), 360);
       if (menuOpen || overlayBusy) return;
-      if (sheetKind === "stand" || sheetKind === "drawer") {
+      if ((sheetKind === "stand" || sheetKind === "drawer") && !flags.drawer && !flags.charm) {
         if (!source?.sim?.eeg && ev?.data?.hard === false) {
           updateDialStatus(`偵測到輕眨（用力眨眼才切換位數，目前第 ${ui.activeDigit + 1} 位）`);
           return;
@@ -313,7 +318,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (roomId === "bedroom" && !sheetKind) {
       if (!flags.read) {
         mood.ink = clamp(mood.ink + (focusing ? dt / 3.2 : -dt / 5), 0, 1);
-        if (mood.ink >= 1) { flags.read = true; changed = true; }
+        if (mood.ink >= 1) {
+          flags.read = true;
+          changed = true;
+          // 開局的專注用完就放下。貓眼要再盯一次，不能沿用剛才那次。
+          if (source?.sim?.eeg) source.setEeg("relax");
+        }
       } else if (!flags.lit) {
         mood.grip = gripping ? mood.grip + dt : 0;
         if (mood.grip >= 1) { flags.lit = true; changed = true; chime(); }
@@ -325,20 +335,25 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       }
     }
 
-    if (sheetKind === "door" && !flags.seen && focusing) {
-      mood.see = clamp(mood.see + dt / 2.4, 0, 1);
-      if (mood.see >= 1) {
-        flags.seen = true;
-        collectClue("peephole_p1");
-        changed = true;
-        scrape();
-        renderDoor();
+    // 貓眼：眼睛離開紅點，進度就退。盯到滿才看得到走廊。flags.seen 只記「至少看清楚過一次」，推門仍用它。
+    if (sheetKind === "door" && !mood.peek) {
+      if (focusing) {
+        mood.see = clamp(mood.see + dt / 2.4, 0, 1);
+        if (mood.see >= 1) {
+          mood.peek = true;
+          const first = !flags.seen;
+          flags.seen = true;
+          collectClue("peephole_p1");
+          if (first) changed = true;
+          scrape();
+          renderDoor();
+        }
+      } else {
+        mood.see = Math.max(0, mood.see - dt / 1.6);
       }
-    } else if (sheetKind !== "door" && !flags.seen) {
-      mood.see = Math.max(0, mood.see - dt / 3);
     }
 
-    const onDial = sheetKind === "stand" || sheetKind === "drawer";
+    const onDial = (sheetKind === "stand" || sheetKind === "drawer") && !flags.drawer && !flags.charm;
     if (onDial) {
       if (gripping) {
         if (!mood.dialLocked) {
@@ -428,7 +443,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.classList.toggle("lit", roomId === "bedroom" && flags.lit);
     view.classList.toggle("open", roomId === "bedroom" && flags.door);
     view.classList.toggle("took-pencil", clues.has("pencil"));
-    view.classList.toggle("drawer-open", roomId === "bedroom" && flags.charm);
+    view.classList.toggle("drawer-open", roomId === "bedroom" && (flags.drawer || flags.charm));
     view.classList.toggle("cloth-lifted", roomId === "bedroom" && flags.photo);
     // 走廊：蓋子掀開；頂燈用閃法打出蓋子的密碼，熄的時候整條走廊跟著黑，每熄一下有很輕的喀聲
     view.classList.toggle("lid-open", roomId === "corridor" && flags.lid);
@@ -502,7 +517,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (roomId === "parlor") {
       blinkTag.textContent = flags.hid ? "眨眼：已安全" : `眨眼：${mood.blinks} / ${chase.BLINK_LIMIT}`;
     }
-    const need = roomId === "bedroom" ? bedroom.senseNeed(flags, sheetKind, target)
+    const need = roomId === "bedroom" ? bedroom.senseNeed(flags, sheetKind, target, mood.peek)
       : roomId === "corridor" ? rhythm.senseNeed(flags, mood)
         : roomId === "parlor" ? chase.senseNeed(flags)
           : gate.senseNeed();
@@ -511,7 +526,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     let prog = null;
     if (roomId === "bedroom" && !flags.read) prog = mood.ink;
     else if (roomId === "bedroom" && !flags.lit) prog = Math.min(1, mood.grip);
-    else if (sheetKind === "door" && !flags.seen) prog = mood.see;
+    else if (sheetKind === "door" && !mood.peek) prog = mood.see;
     else if (sheetKind === "stand" || sheetKind === "drawer") prog = mood.dial;
     else if (need.emg && target === "door") prog = mood.push;
     else if (roomId === "parlor" && mood.pray > 0) prog = mood.pray / chase.PRAY_S;
@@ -656,6 +671,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     activeMedia = media;
   }
 
+  function openPeephole() {
+    mood.see = 0;
+    mood.peek = false;
+    playPeepholeRecording();
+    openSheet("door");
+  }
   function openSheet(kind) {
     sheetKind = kind;
     sheet.hidden = false;
@@ -722,10 +743,21 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     body.append(...nodes);
     sheet.replaceChildren(body, actions(...buttons));
   }
+  function paperShot(src, alt) {
+    const img = document.createElement("img");
+    img.className = "paper-shot";
+    img.src = src;
+    img.alt = alt;
+    return img;
+  }
   function renderDoor() {
-    const bits = [head("房門"), eyeBox()];
-    if (flags.seen) {
-      // 劇情 p1：黑影拖過 → 很輕的孩童聲音慢慢浮現 → 主角的獨白
+    const papers = document.createElement("div");
+    papers.className = "paper-row";
+    papers.append(paperShot("/assets/clues/l1_paper_cai.png", "黃符，寫著才"));
+    if (flags.stuck) papers.append(paperShot("/assets/clues/l1_paper_kai.png", "綠符，寫著开"));
+    const bits = [head("房門"), papers, eyeBox()];
+    if (mood.peek) {
+      // 劇情 p1：黑影拖過 → 很輕的孩童聲音慢慢浮現 → 主角的獨白。每次都要先專注通過才看得到。
       bits.push(note(P1_STORY.narration));
       P1_STORY.voices.forEach((v, i) => {
         const voice = note(`「${v}」`);
@@ -741,16 +773,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     } else {
       bits.push(note("湊近貓眼。正中間有個小紅點。看著它，把注意力放上去。"));
     }
-    let media = null;
-    if (flags.seen) {
-      media = renderClueMedia(clueOf("peephole_p1"));
-      bits.push(media.el);
-    }
+    const media = null;
     const buttons = [];
     if (flags.charm && !flags.stuck) buttons.push(press("把綠色符紙貼上", stickCharm));
-    else if (flags.stuck && !flags.seen) bits.push(note("綠符貼上了。貓眼還沒看清楚。"));
-    else if (flags.stuck && flags.seen) bits.push(note("符紙對上了。退回來，看著門，握緊把它推開。"));
-    else bits.push(note("門從外面卡住。黃符上只寫著「才」。"));
+    else if (mood.peek && flags.stuck && !flags.seen) bits.push(note("綠符貼上了。貓眼還沒看清楚。"));
+    else if (mood.peek && flags.stuck) bits.push(note("符紙對上了。退回來，看著門，握緊把它推開。"));
+    else if (mood.peek) bits.push(note("門從外面卡住。黃符上只寫著「才」。"));
     buttons.push(press("放下", closeSheet));
     fillSheet(bits, buttons);
     activeMedia = media;
@@ -806,7 +834,28 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const el = sheet.querySelector(".dial-status");
     if (el && el.textContent !== text) el.textContent = text;
   }
+  function takeCharm() {
+    flags.charm = true;
+    collectClue("green_charm");
+    snapshot();
+    chime();
+    announced = "";
+    prompt.textContent = "綠色符紙收進背包了。";
+    renderDrawer();
+  }
   function renderDrawer() {
+    if (flags.drawer || flags.charm) {
+      const bits = [head("床頭櫃抽屜")];
+      if (!flags.charm) {
+        bits.push(note("抽屜拉開了。底上躺著一張綠色符紙，寫著「开」。"));
+        bits.push(paperShot("/assets/clues/l1_paper_kai.png", "綠色符紙，寫著开"));
+        fillSheet(bits, [press("收進背包", takeCharm), press("放下", closeSheet)]);
+      } else {
+        bits.push(note("抽屜是空的。綠色符紙已經在背包裡。"));
+        fillSheet(bits, [press("放下", closeSheet)]);
+      }
+      return;
+    }
     const dial = document.createElement("div");
     dial.className = "dial";
     ui.digits.forEach((n, i) => {
@@ -1032,13 +1081,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   }
   function tryLock() {
     if (ui.digits.join("") === "260") {
-      flags.charm = true;
-      collectClue("green_charm");
+      flags.drawer = true;
       snapshot();
       chime();
-      closeSheet();
       announced = "";
-      prompt.textContent = "抽屜開了。裡面是一張綠色符紙，寫著「开」（已收入背包）。";
+      renderDrawer();
     } else {
       const dial = sheet.querySelector(".dial");
       if (dial) {
@@ -1063,13 +1110,22 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   }
   function eyeBox() {
     const eye = document.createElement("div");
-    eye.className = "eye";
+    eye.className = mood.peek ? "eye seen" : "eye";
     eye.style.setProperty("--see", String(mood.see));
-    const dot = document.createElement("i");
-    dot.className = "dot";
+    if (mood.peek) {
+      const img = document.createElement("img");
+      img.className = "vision";
+      img.alt = "貓眼看出去的走廊";
+      img.src = clueOf("peephole_p1").image;
+      eye.append(img);
+    } else {
+      const dot = document.createElement("i");
+      dot.className = "dot";
+      eye.append(dot);
+    }
     const shade = document.createElement("i");
-    shade.className = flags.seen ? "shade passed" : "shade";
-    eye.append(dot, shade);
+    shade.className = mood.peek ? "shade passed" : "shade";
+    eye.append(shade);
     return eye;
   }
 
@@ -1151,6 +1207,16 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     panelNote.textContent = "";
   }
 
+  // 打開貓眼的那一下就播。必須寫在點擊當下，瀏覽器才允許出聲。
+  function playPeepholeRecording() {
+    const src = clueOf("peephole_p1")?.audio;
+    if (!src) return;
+    if (!doorClip) doorClip = new Audio(src);
+    doorClip.muted = false;
+    doorClip.volume = 1;
+    doorClip.currentTime = 0;
+    doorClip.play().catch(() => {});
+  }
   function ensureAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
@@ -1206,7 +1272,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   function openCurrent() {
     const spot = bedroom.target(pose, flags, aim(pose));
     if (spot === "switch") { flickSwitch(); return; }
-    if (spot === "door" && flags.seen && flags.charm && !flags.stuck) { stickCharm(); return; }
+    if (spot === "door") { openPeephole(); return; }
     if (spot === "window") { ui.flip = false; openSheet("window"); return; }
     if (spot) openSheet(spot);
   }

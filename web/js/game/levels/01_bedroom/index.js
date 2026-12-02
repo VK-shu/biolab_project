@@ -37,12 +37,14 @@ export const meta = {
 export function build(world) {
   shell(world, { southDoor: false, marks: 0 });
   const north = world.querySelector(".door.north");
-  const yellow = document.createElement("span");
+  const yellow = document.createElement("img");
   yellow.className = "door-mark";
-  yellow.textContent = "才";
-  const green = document.createElement("span");
+  yellow.alt = "才";
+  yellow.src = "/assets/clues/l1_paper_cai.png";
+  const green = document.createElement("img");
   green.className = "door-mark green";
-  green.textContent = "开";
+  green.alt = "开";
+  green.src = "/assets/clues/l1_paper_kai.png";
   north.append(yellow, green, face("peephole", 28, 28, "translate(-50%, -20%)"));
   world.append(face("opening", 100, 250, `translate(-50%, -108%) translateZ(${-HALF * M + 18}px)`));
   world.append(face("doorslit", 90, 10, `translate(-50%, -100%) translateY(${-0.02 * M}px) translateZ(${-HALF * M + 36}px)`));
@@ -376,7 +378,10 @@ export function line(flags, mood, spot, focusing, source) {
     return "門開了一條縫。往前走。";
   }
   if (spot === "window") return flags.photo ? "黑布底下的全家福已經在口袋裡。" : "黑布下緣翹起來。可以掀開。";
-  if (spot === "stand") return flags.charm ? "抽屜已經開過。手機還是按不亮。" : "床頭櫃的抽屜上了鎖。手機怎麼按都不亮，鬧鐘停在 02:05。";
+  if (spot === "stand") {
+    if (flags.drawer && !flags.charm) return "抽屜開著。裡面有一張綠色符紙。";
+    return flags.charm ? "抽屜已經開過。手機還是按不亮。" : "床頭櫃的抽屜上了鎖。手機怎麼按都不亮，鬧鐘停在 02:05。";
+  }
   if (spot === "desk") return "電腦、延長線和插座都是死的。桌上有一本 Python 手冊和一張舊作業紙。";
   if (spot === "wardrobe") return "衣櫃門縫夾著一角黃紙。";
   if (spot === "shelf") return "書櫃塞滿了書。有三本的書背磨得特別舊。";
@@ -385,23 +390,19 @@ export function line(flags, mood, spot, focusing, source) {
 
 export function actLabel(flags, spot) {
   if (!flags.lit || !spot) return "";
-  if (spot === "door") {
-    if (!flags.seen) return "看貓眼";
-    if (flags.charm && !flags.stuck) return "貼上綠符";
-    return "";
-  }
+  if (spot === "door") return "看貓眼";
   if (spot === "switch") return "按開關";
   if (spot === "window") return "掀開黑布";
-  if (spot === "stand" && !flags.charm) return "轉開抽屜";
+  if (spot === "stand" && !flags.charm) return flags.drawer ? "查看抽屜" : "轉開抽屜";
   if (spot === "desk" || spot === "wardrobe") return "查看";
   if (spot === "shelf") return "查看書櫃";
   return "";
 }
 
-export function senseNeed(flags, sheetKind, targetSpot) {
+export function senseNeed(flags, sheetKind, targetSpot, peekReady = false) {
   const onDial = sheetKind === "stand" || sheetKind === "drawer";
   return {
-    eeg: !flags.read || (sheetKind === "door" && !flags.seen),
-    emg: (flags.read && !flags.lit) || onDial || (flags.stuck && flags.seen && !flags.door && targetSpot === "door"),
+    eeg: !flags.read || (sheetKind === "door" && !peekReady),
+    emg: (flags.read && !flags.lit) || (onDial && !flags.drawer && !flags.charm) || (flags.stuck && flags.seen && !flags.door && targetSpot === "door"),
   };
 }
