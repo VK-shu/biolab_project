@@ -6,7 +6,6 @@
 // 其他關卡的握拳判定（emg_*）不受影響。
 
 import { nowS } from "../../../clock.js";
-import { CHALLENGES } from "../../../config.js";
 import { h } from "../../../ui.js";
 import { M, box, face, shell, wrap } from "../../shared/space.js";
 
@@ -237,31 +236,57 @@ class Judge {
 }
 
 /**
- * 在走廊畫面上蓋一層音樂盒遊戲。過關呼叫 onPass；離開呼叫 onLeave；兩者都會先把覆蓋層收掉。
- * 回傳 { stop }，房間離開時要呼叫。
+ * 走廊牆上的中控螢幕：觸碰後畫面先閃一下雜訊、轉成全黑，浮出往下滴的紅字「你知道家規，對吧」，
+ * 接著在同一塊螢幕上玩節奏遊戲。整首歌最多玩 maxTries 次（fails 是之前已經失敗的次數）；
+ * 每失敗一次呼叫 onFail(失敗次數)，用完次數時螢幕爆出刺耳雜訊，再呼叫 onBreak（進壞結局）。
+ * 過關呼叫 onPass；中途離開呼叫 onLeave；按 P 呼叫 onSkip。回傳 { stop }，房間離開時要呼叫。
+ * 測試用網址參數：auto＝模擬時自動照譜打拍；short＝只留前幾拍，一輪十幾秒就結束。
  */
-export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
+export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBreak, fails: failsBefore = 0, maxTries = 3 }) {
   const sim = !!source?.sim?.emg;
   // 時間補償固定：模擬（鍵盤）不補償；實機扣掉固定的 EMG 延遲。握力判定另外用 EMG 校正（見檔頭）。
   const offsetS = sim ? 0 : EMG_LAG_S;
-  const auto = sim && new URLSearchParams(location.search).has("auto");   // 只給開發測試：自動在譜上打拍
+  const params = new URLSearchParams(location.search);
+  const auto = sim && params.has("auto");     // 只給開發測試：自動在譜上打拍
+  const short = params.has("short");          // 只給開發測試：只留前幾拍
+  let fails = failsBefore;
 
-  const overlay = h("section", { class: "level-overlay rhythm-overlay" });
-  const stage = h("div", { class: "level-stage" });
+  const overlay = h("section", { class: "level-overlay rhythm-overlay on-screen intro" });
+  const bezel = h("div", { class: "screen-bezel" });
+  const screen = h("div", { class: "screen static" });
   const card = h("section", { class: "challenge rhythm" });
-  const title = h("h2", {}, "音樂盒");
+  const title = h("h2", {}, "家規第二條");
+  const rule = h("p", { class: "screen-rule" }, "若聽見規律的敲擊與念誦聲，必須跟著節奏敲打回應，以示虔誠。");
   const hint = h("p", { class: "hint" }, sim
     ? "模擬：空白鍵點一下是單拍，按住是長拍。完全沒對到才倒扣。請用有線耳機或喇叭。"
     : "單拍出力一下，稍晚仍算打中。長條要抓住並持續出力。完全沒對到才倒扣。請用有線耳機或喇叭。");
   const lane = h("div", { class: "lane" }, h("span", { class: "hit-zone" }));
-  const live = h("p", { class: "verdict", "aria-live": "polite" }, "讀取音樂盒…");
+  const live = h("p", { class: "verdict", "aria-live": "polite" }, "");
   const tally = h("p", { class: "remain" });
-  card.append(title, hint, lane, live, tally);
+  card.append(title, rule, hint, lane, live, tally);
   const result = h("div", { class: "level-result" });
   result.hidden = true;
-  stage.append(card);
-  overlay.append(stage, result);
+  const { el: intro, dropTimes } = dripText("你知道家規，對吧");
+  screen.append(intro, card, result);
+  bezel.append(screen);
+  overlay.append(bezel);
   host.append(overlay);
+
+  // 開場約 15 秒（INTRO_S）：雜訊閃一下 → 全黑、低沉的嗡鳴慢慢變大 → 血字一個個暈開、往下流、有的滴落
+  // → 最後兩下心跳、字閃一下 → 切進節奏遊戲（譜讀好了才開始）
+  let introDone = false;
+  const introSound = playIntroSound(dropTimes, INTRO_S);
+  const introTimers = [
+    setTimeout(() => screen.classList.remove("static"), 400),
+    setTimeout(() => intro.classList.add("glitch"), (INTRO_S - 0.6) * 1000),
+    setTimeout(() => {
+      introDone = true;
+      overlay.classList.remove("intro");
+      intro.remove();
+      if (chart && !closed) start();
+    }, INTRO_S * 1000),
+  ];
+  const tryLabel = () => `第 ${fails + 1} 次，共 ${maxTries} 次`;
 
   let chart = null;
   let judge = null;
@@ -348,7 +373,7 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
     });
     const emgWarn = sim ? "" : !source?.state?.emg_connected ? "　（EMG 未連線）"
       : source?.info?.rhythm_calibrated ? "　（EMG：校正值）" : "　（EMG：未校正，用預設）";
-    tally.textContent = `淨分 ${judge.net} / ${chart.cues.length}${emgWarn}`;
+    tally.textContent = `${tryLabel()}　淨分 ${judge.net} / ${chart.cues.length}${emgWarn}`;
     const last = chart.cues.at(-1);
     const lastEnd = last.t + (last.dur || 0);
     const reachedEnd = playbackBegun && t > 0.5 && (audio.ended || t > lastEnd + chart.window_s + 0.6);
@@ -374,18 +399,53 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
     const score = judge.hits === 0
       ? `沒有成功的出力。誤打 ${judge.extra} 次。0 / ${chart.cues.length}（單拍 ${taps}、連續 ${holds}），未通過。`
       : `打中 ${judge.hits}，誤打 ${judge.extra} 次各倒扣 1，淨分 ${judge.net} / ${chart.cues.length}（單拍 ${taps}、連續 ${holds}，${percent}%，${need}% 過關）。${bias}`;
+    if (!passed) {
+      fails += 1;
+      onFail?.(fails);
+      if (fails >= maxTries) {
+        breakScreen();
+        return;
+      }
+    }
     const buttons = passed
-      ? [h("button", { type: "button", class: "btn primary", onclick: () => { close(); onPass?.(); } }, "往客廳走")]
+      ? [h("button", { type: "button", class: "btn primary", onclick: () => { close(); onPass?.(); } }, "繼續")]
       : [
         h("button", { type: "button", class: "btn primary", onclick: () => { result.hidden = true; start(); } }, "再試一次"),
         h("button", { type: "button", class: "btn", onclick: () => { close(); onLeave?.(); } }, "先離開"),
       ];
-    result.replaceChildren(
-      h("h2", {}, passed ? "節奏對上了" : "節奏沒對上"),
-      h("p", {}, score),
-      ...buttons,
-    );
+    const lines = [h("h2", {}, passed ? "節奏對上了" : "節奏沒對上")];
+    if (passed) lines.push(h("p", {}, "詭異的音樂停了。螢幕閃了一下，解鎖了。"));
+    else lines.push(h("p", { class: "tries-left" }, `還剩 ${maxTries - fails} 次機會。`));
+    result.replaceChildren(...lines, h("p", {}, score), ...buttons);
     result.hidden = false;
+  }
+
+  // 第三次失敗：螢幕爆出刺耳雜訊、整片花掉，約 2 秒後進壞結局
+  function breakScreen() {
+    overlay.classList.add("breaking");
+    live.textContent = "";
+    playNoise();
+    introTimers.push(setTimeout(() => { close(); onBreak?.(); }, 1900));
+  }
+  function playNoise() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      const len = Math.floor(ctx.sampleRate * 1.7);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - (i / len) * 0.4);
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.value = 1600;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.18;
+      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.onended = () => ctx.close();
+      noise.start();
+    } catch { /* 瀏覽器還沒允許出聲 */ }
   }
 
   function scheduleAuto() {
@@ -418,7 +478,7 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
       return note;
     });
     live.textContent = "聽前奏";
-    tally.textContent = `淨分 0 / ${chart.cues.length}`;
+    tally.textContent = `${tryLabel()}　淨分 0 / ${chart.cues.length}`;
     audio.currentTime = 0;
     running = true;
     audio.play().then(() => {
@@ -470,6 +530,8 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
     cancelAnimationFrame(raf);
     timers.forEach(clearTimeout);
     timers = [];
+    introTimers.forEach(clearTimeout);
+    introSound.stop();
     audio?.pause();
     unsubs.forEach((drop) => drop());
     unsubs = [];
@@ -483,21 +545,148 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip }) {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
 
-  const cfg = CHALLENGES.rhythm;
   fetch(CHART_URL)
     .then((r) => { if (!r.ok) throw new Error("no chart"); return r.json(); })
     .then((c) => {
       if (closed) return;
       chart = c;
+      if (short) chart.cues = chart.cues.slice(0, 6);
       reshapeWindows(chart);
-      title.textContent = c.title || cfg.title;
       audio = new Audio(AUDIO_URL);
       audio.preload = "auto";
-      start();
+      if (introDone) start();
     })
     .catch(() => {
       if (!closed) stuck("節拍譜沒有讀到。請確認電腦端還在執行。", false);
     });
 
   return { stop: close };
+}
+
+const INTRO_S = 15;    // 觸碰螢幕後的開場長度（秒）：字約 10 秒才全部浮出來，之後再讓血流一陣子
+
+// 滴血字：字和血痕放在同一層，整層套上「黏液」濾鏡（先模糊、再把透明度收緊；邊緣加一點不規則的扭曲；
+// 最後打一點濕潤的反光），血痕就會跟筆畫黏在一起、尾端鼓成血珠，滴落時先拉長再斷開。
+// 每個字從一團血慢慢收成字（稍微歪斜、高低不齊）；每個字底下一到三道血從筆畫裡往下流，
+// 粗細、長度、速度每次隨機，流的時候會停頓一下再繼續；有的流到底還會滴落。
+// 回傳 { el, dropTimes }：dropTimes 是每一滴落下的時間（秒），開場音效在那時候加一聲輕響。
+const GOO_FILTER = `
+  <svg class="goo-defs" width="0" height="0" aria-hidden="true">
+    <filter id="blood-goo" x="-10%" y="-10%" width="120%" height="125%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G" result="wobble"/>
+      <feGaussianBlur in="wobble" stdDeviation="2.6" result="blur"/>
+      <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -7" result="goo"/>
+      <feGaussianBlur in="goo" stdDeviation="2.2" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="3" specularConstant="0.8" specularExponent="22" lighting-color="#ff8f80" result="shine">
+        <fePointLight x="-150" y="-260" z="260"/>
+      </feSpecularLighting>
+      <feComposite in="shine" in2="goo" operator="in" result="shineIn"/>
+      <feComposite in="goo" in2="shineIn" operator="arithmetic" k1="0" k2="1" k3="0.45" k4="0"/>
+    </filter>
+  </svg>`;
+
+// 黏液濾鏡會吃掉細的筆畫，所以上面再疊一層沒有濾鏡的同樣的字（.blood-crisp），
+// 讀起來清楚，暈開、黏稠的邊緣和血痕則由下面那層提供。兩層的字用同樣的歪斜、高低與浮現時間。
+function dripText(text) {
+  const box = h("div", { class: "screen-intro" });
+  box.insertAdjacentHTML("afterbegin", GOO_FILTER);
+  const wrap = h("div", { class: "blood-wrap" });
+  const blood = h("div", { class: "blood" });
+  const crisp = h("div", { class: "blood-crisp", "aria-hidden": "true" });
+  const line = h("p", { class: "drip-text" });
+  const crispLine = h("p", { class: "drip-text" });
+  const dropTimes = [];
+  [...text].forEach((ch, i) => {
+    const appear = 1.6 + i * 0.75;
+    const tilt = `${(Math.random() * 8 - 4).toFixed(1)}deg`;
+    const lift = `${(Math.random() * 8 - 4).toFixed(1)}px`;
+    const span = h("span", { class: "drip-char" }, ch);
+    const twin = h("span", { class: "drip-char" }, ch);
+    for (const el of [span, twin]) {
+      el.style.animationDelay = `${appear.toFixed(2)}s`;
+      el.style.setProperty("--tilt", tilt);
+      el.style.setProperty("--lift", lift);
+    }
+    crispLine.append(twin);
+    if (ch !== "，") {
+      const n = 1 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < n; k++) {
+        const start = appear + 0.5 + Math.random() * 1.8;
+        const dur = 2.6 + Math.random() * 2.6;
+        const drip = h("i", { class: "drip" });
+        drip.style.left = `${(18 + Math.random() * 64).toFixed(0)}%`;
+        drip.style.setProperty("--len", `${Math.round(45 + Math.random() * 120)}px`);
+        drip.style.setProperty("--w", `${(5 + Math.random() * 6).toFixed(1)}px`);
+        drip.style.animationDelay = `${start.toFixed(2)}s`;
+        drip.style.animationDuration = `${dur.toFixed(2)}s`;
+        if (Math.random() < 0.45 && start + dur < INTRO_S - 0.4) {
+          const drop = h("b", { class: "drop" });
+          drop.style.animationDelay = `${(start + dur - 0.05).toFixed(2)}s`;
+          drip.append(drop);
+          dropTimes.push(start + dur);
+        }
+        span.append(drip);
+      }
+    }
+    line.append(span);
+  });
+  blood.append(line);
+  crisp.append(crispLine);
+  wrap.append(blood, crisp);
+  box.append(wrap);
+  return { el: box, dropTimes };
+}
+
+// 開場音效：低沉的嗡鳴慢慢變大，血滴落下時一聲輕響，結尾兩下心跳。瀏覽器還不允許出聲時就安靜跳過。
+function playIntroSound(dropTimes, totalS) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const t0 = ctx.currentTime + 0.05;
+    const drone = ctx.createGain();
+    drone.gain.setValueAtTime(0, t0);
+    drone.gain.linearRampToValueAtTime(0.12, t0 + 3.5);
+    drone.gain.setValueAtTime(0.12, t0 + totalS - 0.8);
+    drone.gain.linearRampToValueAtTime(0, t0 + totalS);
+    drone.connect(ctx.destination);
+    for (const f of [41, 43.6, 82.5, 87]) {
+      const osc = ctx.createOscillator();
+      osc.frequency.value = f;
+      osc.connect(drone);
+      osc.start(t0);
+      osc.stop(t0 + totalS + 0.1);
+    }
+    for (const t of dropTimes) plink(ctx, t0 + t);
+    thump(ctx, t0 + totalS - 1.5);
+    thump(ctx, t0 + totalS - 1.1);
+    const done = setTimeout(() => ctx.close().catch(() => {}), (totalS + 0.6) * 1000);
+    return { stop() { clearTimeout(done); ctx.close().catch(() => {}); } };
+  } catch {
+    return { stop() {} };
+  }
+}
+function plink(ctx, at) {
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.frequency.setValueAtTime(1500 + Math.random() * 500, at);
+  osc.frequency.exponentialRampToValueAtTime(700, at + 0.12);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(0.035, at + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + 0.2);
+}
+function thump(ctx, at) {
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.frequency.setValueAtTime(75, at);
+  osc.frequency.exponentialRampToValueAtTime(40, at + 0.2);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + 0.32);
 }

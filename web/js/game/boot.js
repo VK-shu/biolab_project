@@ -7,7 +7,7 @@ import { ENDINGS } from './shared/clues.js';
 import { FLOW, LEVELS } from './levels/registry.js';
 
 // 新的一局從臥室的起始位置與視角開始
-const FRESH = { roomId: "bedroom", ...LEVELS.bedroom.meta.arrive, loops: 0, ending: null, flags: {}, clues: [] };
+const FRESH = { roomId: "bedroom", ...LEVELS.bedroom.meta.arrive, loops: 0, ending: null, endingCause: null, flags: {}, clues: [] };
 
 const app = document.getElementById("app");
 // 校正項目分四組，可以只勾其中幾組重測（沒勾的沿用校正檔裡原本的值）。
@@ -279,7 +279,7 @@ function showEnding(save) {
   const panel = el("div", "menu-panel wide ending-panel");
   panel.append(el("p", "eyebrow", spec.eyebrow(loops)));
   panel.append(el("h2", null, spec.title));
-  for (const para of spec.body(loops)) {
+  for (const para of spec.body(loops, save.endingCause)) {
     panel.append(el("p", "menu-note", para));
   }
   panel.append(el("p", "ending-sys", `[系統提示]：${spec.system}`));
@@ -287,19 +287,9 @@ function showEnding(save) {
   if (spec.canContinue) {
     const retry = el("button", "btn primary", "繼續遊戲（回到臥室）");
     retry.type = "button";
+    // 輪迴：回到臥室重來，保留已經拿到的線索與輪迴次數，其他進度（含走廊節奏失敗次數）歸零
     retry.addEventListener("click", () => {
-      enterRoom(writeSave({
-        player: save.player,
-        roomId: "bedroom",
-        x: 0,
-        z: 0.35,
-        yaw: Math.PI,
-        pitch: 0.16,
-        loops,
-        ending: null,
-        flags: {},
-        clues: save.clues || [],
-      }));
+      enterRoom(writeSave({ ...FRESH, player: save.player, loops, clues: save.clues || [] }));
     });
     btns.push(retry);
   }

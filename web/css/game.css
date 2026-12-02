@@ -465,6 +465,185 @@
 }
 .level-result h2 { margin: 0; font-family: var(--serif); letter-spacing: 0.12em; }
 .level-result p { margin: 0 0 8px; color: var(--ash); }
+
+/* 走廊中控螢幕上的節奏遊戲：深色塑膠外框裡的一塊舊螢幕，有掃描線，字是冷冷的青灰色 */
+.rhythm-overlay.on-screen { background: rgba(0, 0, 0, 0.9); }
+.screen-bezel {
+  width: min(820px, 100%);
+  padding: 20px 22px 26px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #26231f, #121110);
+  box-shadow: inset 0 0 0 2px #2f2b26, 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+.screen {
+  position: relative;
+  min-height: 380px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 45%, #0d1312, #030404 75%);
+  box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.95);
+}
+.screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
+}
+.screen .challenge { padding: 18px 20px 22px; gap: 14px; background: transparent; color: #b9c9c4; }
+.screen .challenge h2 { color: #d8e4df; font-family: "DFKai-SB", "BiauKai", "KaiTi", serif; letter-spacing: 0.3em; }
+.screen-rule { margin: -6px 0 0; color: #8fa39d; font-family: "DFKai-SB", "BiauKai", "KaiTi", serif; font-size: 15px; }
+.screen .challenge .hint { margin: 0; color: #6f817b; font-size: 12px; }
+.screen .lane { border-color: rgba(140, 190, 175, 0.3); background: linear-gradient(90deg, rgba(20, 40, 36, 0.9), rgba(20, 40, 36, 0.25)); }
+.screen .hit-zone { border-color: #cfe2dc; }
+.screen .challenge.rhythm .verdict { color: #d8e4df; }
+.screen .remain { color: #7f948d; }
+.screen .level-result { background: rgba(3, 4, 4, 0.94); color: #cfe2dc; }
+.screen .level-result p { color: #8fa39d; }
+.screen .level-result .tries-left { color: #d0463a; font-size: 18px; letter-spacing: 0.1em; }
+.rhythm-overlay.intro .challenge { visibility: hidden; }
+
+/* 開場時整塊螢幕是近乎全黑的暗紅，像心跳一樣慢慢明暗 */
+.rhythm-overlay.intro .screen {
+  background: radial-gradient(ellipse at 50% 48%, #1a0504, #000 72%);
+  animation: intro-pulse 1.9s ease-in-out infinite;
+}
+@keyframes intro-pulse {
+  0%, 100% { box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.95); }
+  50% { box-shadow: inset 0 0 90px rgba(90, 0, 0, 0.55); }
+}
+/* 觸碰螢幕的瞬間：雜訊閃一下 */
+.rhythm-overlay.on-screen .screen.static, .rhythm-overlay.breaking .screen {
+  background:
+    repeating-radial-gradient(circle at 17% 32%, rgba(255, 255, 255, 0.32) 0 1px, transparent 1px 3px),
+    repeating-radial-gradient(circle at 63% 71%, rgba(255, 255, 255, 0.22) 0 1px, transparent 1px 4px),
+    #1c2021;
+  animation: screen-snow 0.12s steps(2, end) infinite;
+}
+@keyframes screen-snow {
+  0% { background-position: 0 0, 0 0, 0 0; }
+  50% { background-position: 3px 2px, -2px 1px, 0 0; }
+  100% { background-position: -1px 3px, 2px -2px, 0 0; }
+}
+
+/* 滴血字「你知道家規，對吧」：字和血痕在同一層（.blood），整層套 02_rhythm 的 #blood-goo 濾鏡，
+   血痕和筆畫黏成一片、尾端鼓成血珠、滴落時先拉長再斷開，表面有一點濕潤的反光。
+   每個字從一團血慢慢收成字；血從筆畫裡往下流，中途停頓一下再繼續；偶爾整片閃暗；結尾抖一下就切掉。
+   .blood 下方留很大的空間，血痕和滴落的血珠才不會被濾鏡的範圍切掉。 */
+.screen-intro { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; }
+.goo-defs { position: absolute; width: 0; height: 0; }
+.blood-wrap { position: relative; animation: ink-flicker 4.3s steps(1, end) infinite; }
+.blood {
+  padding: 100px 46px 200px;
+  filter: url(#blood-goo) drop-shadow(0 0 14px rgba(140, 8, 4, 0.45));
+}
+/* 疊在上面、沒有濾鏡的同一組字：跟血同色、半透明，只幫細筆畫補一點輪廓，不要看起來像另一層字 */
+.blood-crisp { position: absolute; inset: 0; padding: 100px 46px 200px; pointer-events: none; opacity: 0.62; filter: blur(0.4px); }
+.blood-crisp .drip-text { color: #a3120b; }
+@keyframes ink-flicker {
+  0%, 37%, 39%, 71%, 72.5%, 100% { opacity: 1; }
+  38% { opacity: 0.55; }
+  72% { opacity: 0.7; }
+}
+.drip-text {
+  margin: 0;
+  color: #8f0c07;
+  font-family: "DFKai-SB", "BiauKai", "KaiTi", "STKaiti", serif;
+  font-size: clamp(48px, 7.5vw, 84px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.drip-char {
+  position: relative;
+  display: inline-block;
+  opacity: 0;
+  filter: blur(10px);
+  transform: rotate(var(--tilt, 0deg)) translateY(var(--lift, 0px)) scale(1.12);
+  animation: ink-bleed 3.2s ease-out forwards;
+}
+@keyframes ink-bleed {
+  0% { opacity: 0; filter: blur(10px); transform: rotate(var(--tilt, 0deg)) translateY(var(--lift, 0px)) scale(1.12); }
+  40% { opacity: 0.85; }
+  100% { opacity: 1; filter: blur(0); transform: rotate(var(--tilt, 0deg)) translateY(var(--lift, 0px)) scale(1); }
+}
+/* 血痕：從筆畫下半部長出來，高度慢慢變長（中途停一下），尾端掛著一顆血珠 */
+.drip {
+  position: absolute;
+  top: 55%;
+  width: var(--w, 7px);
+  height: 0;
+  margin-left: calc(var(--w, 7px) / -2);
+  border-radius: var(--w, 7px);
+  background: linear-gradient(#8f0c07, #6a0805 70%, #520604);
+  animation-name: drip-run;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+@keyframes drip-run {
+  0% { height: 0; }
+  35% { height: calc(var(--len, 90px) * 0.5); }
+  52% { height: calc(var(--len, 90px) * 0.56); }
+  100% { height: var(--len, 90px); }
+}
+.drip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--w, 7px) * -0.55);
+  width: calc(var(--w, 7px) * 1.6);
+  height: calc(var(--w, 7px) * 1.8);
+  margin-left: calc(var(--w, 7px) * -0.8);
+  border-radius: 50%;
+  background: #5a0604;
+}
+/* 流到底後滴下去的血珠：先往下墜一點、拉長，再從血痕上斷開掉落 */
+.drip .drop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--w, 7px) * -0.6);
+  width: calc(var(--w, 7px) * 1.4);
+  height: calc(var(--w, 7px) * 1.6);
+  margin-left: calc(var(--w, 7px) * -0.7);
+  border-radius: 50%;
+  background: #5a0604;
+  animation: drop-fall 1s cubic-bezier(0.55, 0, 1, 1) both;
+}
+@keyframes drop-fall {
+  0% { transform: translateY(0) scale(1, 1); opacity: 1; }
+  25% { transform: translateY(8px) scale(0.85, 1.35); }
+  100% { transform: translateY(170px) scale(0.8, 1.4); opacity: 0; }
+}
+/* 結尾：整片血字抖一下、閃一下就切掉 */
+.screen-intro.glitch .blood-wrap { animation: ink-glitch 0.6s steps(1, end) forwards; }
+@keyframes ink-glitch {
+  0% { transform: translate(0, 0); opacity: 1; }
+  15% { transform: translate(-6px, 2px); opacity: 0.4; }
+  30% { transform: translate(5px, -2px); opacity: 1; }
+  45% { transform: translate(-2px, 0); opacity: 0.2; }
+  60% { transform: translate(3px, 1px); opacity: 0.9; }
+  80% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+/* 第三次失敗：螢幕整片花掉、閃紅、外框跟著抖 */
+.rhythm-overlay.breaking .challenge, .rhythm-overlay.breaking .level-result { visibility: hidden; }
+.rhythm-overlay.breaking .screen { animation-duration: 0.07s; }
+.rhythm-overlay.breaking .screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgba(170, 0, 0, 0.3);
+  animation: red-flick 0.2s steps(2, end) infinite;
+}
+@keyframes red-flick { 50% { opacity: 0; } }
+.rhythm-overlay.breaking .screen-bezel { animation: screen-jolt 0.1s linear infinite; }
+@keyframes screen-jolt {
+  25% { transform: translate(-3px, 1px); }
+  75% { transform: translate(3px, -1px); }
+}
 .omen {
   position: absolute;
   left: 50%;
@@ -1267,7 +1446,7 @@
   bottom: 58px;
   transform: translateX(-50%);
   margin: 0;
-  max-width: min(520px, calc(100% - 220px));
+  max-width: min(760px, calc(100% - 220px));
   font-family: var(--sans);
   color: var(--bone);
   text-align: center;
@@ -1275,6 +1454,10 @@
   text-shadow: 0 2px 12px #000;
   pointer-events: none;
 }
+/* 提示只在句子之間換行（room.js 的 setPromptText 把句子、逗號分段包起來） */
+.fp-prompt .sentence { display: inline-block; }
+.fp-prompt .clause { white-space: nowrap; }
+.fp-prompt .sentence.line-end .end-mark { display: none; }
 .fp-hud {
   position: absolute;
   top: 16px;

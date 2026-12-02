@@ -30,6 +30,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     stuck: !!save.flags?.stuck,
     door: !!save.flags?.door,
     lid: !!save.flags?.lid,       // 走廊螢幕的蓋子打開了
+    rhythmFails: Number(save.flags?.rhythmFails || 0),   // 走廊節奏已經失敗幾次（3 次進壞結局）
     beat: !!save.flags?.beat,
     hid: !!save.flags?.hid,
     caughtCount: Number(save.flags?.caughtCount || 0),
@@ -157,7 +158,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.style.perspective = `${persp}px`;
     zoomResetBtn.textContent = `${zoom.toFixed(1)}×`;
   }
-  function onResize() { setZoom(zoom); }
+  function onResize() {
+    setZoom(zoom);
+    markLineEnds(prompt);   // 視窗變寬變窄時，換行的位置會變，句點要重新判斷
+  }
   setZoom(1);
   zoomOutBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom - 0.2); });
   zoomInBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom + 0.2); });
@@ -477,7 +481,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (actLabel) act.textContent = actLabel;
     if (line !== announced) {
       announced = line;
-      prompt.textContent = line;
+      setPromptText(prompt, line);
     }
     const ring = sheet.querySelector(".eye");
     if (ring) ring.style.setProperty("--see", String(mood.see));
@@ -558,6 +562,19 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     held.clear();
     if (source?.sim?.emg) source.clenchOff();
     rhythmSession = rhythm.openRhythm(root, source, {
+      fails: flags.rhythmFails,
+      maxTries: 3,
+      onFail(n) {
+        flags.rhythmFails = n;
+        snapshot();
+      },
+      // 第三次失敗：螢幕爆出雜訊之後進壞結局（開頭文字用走廊節奏這一版）
+      onBreak() {
+        rhythmSession = null;
+        overlayBusy = false;
+        leaving = true;
+        onEnter(snapshot({ roomId: "ending", ending: "bad", endingCause: "rhythm", loops: (save.loops || 0) + 1 }));
+      },
       onPass() {
         flags.beat = true;
         mood.rhythm = "done";
@@ -1038,7 +1055,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       chime();
       closeSheet();
       announced = "";
-      prompt.textContent = "抽屜開了。裡面是一張綠色符紙，寫著「开」（已收入背包）。";
+      setPromptText(prompt, "抽屜開了。裡面是一張綠色符紙，寫著「开」（已收入背包）。");
     } else {
       const dial = sheet.querySelector(".dial");
       if (dial) {
@@ -1262,6 +1279,44 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       if (document.pointerLockElement === view) document.exitPointerLock?.();
     },
   };
+}
+
+// 畫面下方的提示：只在句子之間換行，不把一句話從中間切開。整句放得下就留在同一行，
+// 放不下就整句移到下一行；一句本身就比畫面寬時，才在逗號之類的地方斷。
+// 句點只留在同一行的兩句之間：整段最後的句點拿掉，換行處上一句結尾的句點也不顯示（markLineEnds）。
+function setPromptText(el, text) {
+  el.replaceChildren();
+  const sentences = text.replace(/。+$/, "").match(/[^。！？]+[。！？」』）]*|[。！？]+/g) || [];
+  for (const sentence of sentences) {
+    const s = document.createElement("span");
+    s.className = "sentence";
+    const body = sentence.endsWith("。") ? sentence.slice(0, -1) : sentence;
+    for (const clause of body.match(/[^，、；：]+[，、；：]?|[，、；：]/g) || []) {
+      const c = document.createElement("span");
+      c.className = "clause";
+      c.textContent = clause;
+      s.append(c);
+    }
+    if (body !== sentence) {
+      const mark = document.createElement("span");
+      mark.className = "end-mark";
+      mark.textContent = "。";
+      s.append(mark);
+    }
+    el.append(s);
+  }
+  requestAnimationFrame(() => markLineEnds(el));
+}
+// 找出每一行最後一句，把它的句點拿掉（連寬度一起拿掉，兩行才會各自置中）。
+// 先把句點都放回來量一次換行位置，再藏行尾的，避免上一次的結果影響這一次的判斷。
+function markLineEnds(el) {
+  const parts = [...el.querySelectorAll(".sentence")];
+  parts.forEach((s) => s.classList.remove("line-end"));
+  const ends = parts.map((s, i) => {
+    const next = parts[i + 1];
+    return !next || next.offsetTop > s.offsetTop + 2;
+  });
+  parts.forEach((s, i) => s.classList.toggle("line-end", ends[i]));
 }
 
 function head(text) {
