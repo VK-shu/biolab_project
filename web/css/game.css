@@ -2158,3 +2158,201 @@
 }
 .chase-figure { transition: opacity 0.9s ease, transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.9s; }
 .chase-figure.show { opacity: 0.95; visibility: visible; transition-delay: 0s; }
+/* 電視打開：雪花 → 映出客廳（你站在電視前，一個黑影從你身後走過）→ 畫面縮成一條線斷電。平常整片是黑的 */
+.tv-screen { position: absolute; inset: 4px; overflow: hidden; opacity: 0; background: #000; }
+.tv-screen.snow, .tv-screen.feed { opacity: 1; }
+.tv-snow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    repeating-radial-gradient(circle at 17% 32%, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 3px),
+    repeating-radial-gradient(circle at 63% 71%, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 4px),
+    #5e5f5a;
+  animation: tv-noise 0.12s steps(3) infinite;
+}
+.tv-screen.snow .tv-snow { opacity: 1; }
+.tv-screen.feed .tv-snow { opacity: 0.22; }
+.tv-feed { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; filter: grayscale(0.6) contrast(1.15) brightness(0.9) blur(0.3px); }
+.tv-screen.feed .tv-feed { opacity: 1; animation: feed-flicker 0.2s steps(2) infinite; }
+.tv-scan { position: absolute; inset: 0; opacity: 0; background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.35) 2px 3px); }
+.tv-screen.snow .tv-scan, .tv-screen.feed .tv-scan { opacity: 1; }
+.tv-ghost { transform: translateX(-30px); }
+.tv-screen.feed .tv-ghost { animation: ghost-pass 2.4s cubic-bezier(0.45, 0, 0.55, 1) 1.2s forwards; }
+.tv-screen.off { animation: crt-off 0.35s ease-in forwards; }
+@keyframes tv-noise {
+  0% { background-position: 0 0, 0 0; }
+  33% { background-position: 3px 2px, -2px 1px; }
+  66% { background-position: -2px 3px, 1px -2px; }
+}
+@keyframes feed-flicker {
+  0% { opacity: 1; }
+  50% { opacity: 0.88; }
+}
+@keyframes ghost-pass {
+  from { transform: translateX(-30px); }
+  to { transform: translateX(190px); }
+}
+@keyframes crt-off {
+  0% { scale: 1 1; filter: brightness(1.3); }
+  60% { scale: 1 0.02; filter: brightness(2); }
+  100% { scale: 0 0.02; opacity: 0; }
+}
+/* 小茶几的四支腳；桌子底下掉著的日記本（在陰影裡，要放大視角才看得清） */
+.side-leg { background: #24160d; }
+/* 媽媽的日記本：精裝、布面封皮是褪色的暗紅碎花，燙金的 Diary 和細框，書口是米白的紙，紅色書籤帶露在外面。
+   掉在桌子底下的陰影裡，所以整本都壓暗 */
+.mom-diary { filter: brightness(0.38); background: linear-gradient(#5a2a26, #42201c); }
+.mom-diary.top {
+  overflow: visible;
+  border-radius: 1px 2px 2px 1px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0 9%, rgba(255, 255, 255, 0.06) 9% 10%, transparent 10%),
+    radial-gradient(circle at 30% 30%, rgba(210, 160, 150, 0.35) 0 1.2px, transparent 1.6px) 0 0 / 7px 7px,
+    radial-gradient(circle at 70% 70%, rgba(150, 170, 120, 0.28) 0 1px, transparent 1.4px) 0 0 / 7px 7px,
+    linear-gradient(#7a3c34, #5c2a24);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.3), inset 0 0 0 3px rgba(201, 162, 90, 0.35), 0 0 4px 1px rgba(0, 0, 0, 0.6);
+}
+.mom-diary.north, .mom-diary.east, .mom-diary.south {
+  background: repeating-linear-gradient(rgba(120, 100, 70, 0.35) 0 0.4px, #e6dcc4 0.4px 1.2px);
+  box-shadow: inset 0 1px 0 #5c2a24, inset 0 -1px 0 #5c2a24;
+}
+.mom-diary.west { background: linear-gradient(#6a3530, #4a2420); }
+.diary-title {
+  position: absolute;
+  left: 30%;
+  top: 22%;
+  color: rgba(214, 178, 104, 0.8);
+  font: italic 700 4px Georgia, serif;
+  letter-spacing: 0.2px;
+  rotate: 180deg;   /* 本子平放在地上，從房間這邊看過去字是正的 */
+}
+.diary-ribbon {
+  position: absolute;
+  left: 58%;
+  top: -6px;
+  width: 1.6px;
+  height: 14px;
+  background: linear-gradient(#7a1610, #a0201a);
+  rotate: 8deg;
+}
+/* 日記內容：一頁米黃的橫線日記紙，左邊一條紅色邊線，手寫的字 */
+.diary-page {
+  margin: 4px 0 6px;
+  padding: 28px 22px 18px 40px;
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, transparent 28px, rgba(176, 64, 52, 0.45) 28px 29.5px, transparent 29.5px),
+    repeating-linear-gradient(transparent 0 27px, rgba(70, 95, 140, 0.28) 27px 28px),
+    linear-gradient(#efe6cf, #e2d5b6);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 0 34px rgba(120, 90, 40, 0.28);
+  color: #24262e;
+  font-family: "DFKai-SB", "BiauKai", "KaiTi", "STKaiti", serif;
+  font-size: 16px;
+  line-height: 28px;
+}
+.diary-page p { margin: 0; text-wrap: pretty; }
+.diary-page .diary-date { text-align: right; padding-right: 6px; }
+.prop.taken { display: none; }
+/* 點兩下茶壺：茶壺被提起來一下 */
+.teapot-prop { transition: translate 0.35s ease; }
+.teapot-prop.lifted { translate: 0 -14px 0; }
+/* 拿在手上的香：從畫面右下角斜斜地伸進來（看不到手），走路時輕輕晃；
+   點著時香頭發紅、冒一縷細煙；跪下時移到畫面正中間、豎直，像雙手捧著香 */
+.held-incense {
+  position: absolute;
+  right: 17%;
+  bottom: -8vh;
+  z-index: 2;
+  width: 8px;
+  height: 46vh;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  rotate: -22deg;
+  transition: right 0.6s ease, bottom 0.6s ease, rotate 0.6s ease, height 0.6s ease;
+}
+.held-incense[hidden] { display: none; }
+.held-incense .stick {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px 2px 1px 1px;
+  background:
+    linear-gradient(90deg, transparent 20%, rgba(255, 220, 180, 0.18) 35%, transparent 55%),
+    linear-gradient(#2a1a10 0 7px, #5a3b25 7px 68%, #9c2a17 68%);
+  box-shadow: inset -2px 0 0 rgba(0, 0, 0, 0.35), 0 0 6px rgba(0, 0, 0, 0.5);
+}
+.held-incense.lit .stick::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  right: -2px;
+  height: 10px;
+  border-radius: 3px;
+  background: radial-gradient(circle at 50% 40%, #ffe08a, #ff6a1e 55%, #6a1806);
+  box-shadow: 0 0 12px 5px rgba(255, 110, 40, 0.45);
+  animation: ember 1.7s ease-in-out infinite;
+}
+@keyframes ember {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.75; }
+}
+/* 煙：從香頭往上（不跟著香斜），慢慢左右飄、往上散淡 */
+.held-smoke {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 46px;
+  height: 28vh;
+  margin-left: -23px;
+  opacity: 0;
+  overflow: visible;
+  transform-origin: 50% 100%;
+  rotate: 22deg;
+  -webkit-mask-image: linear-gradient(transparent, #000 70%);
+  mask-image: linear-gradient(transparent, #000 70%);
+  transition: rotate 0.6s ease;
+}
+.held-smoke .wisp {
+  fill: none;
+  stroke: rgba(225, 218, 205, 0.34);
+  stroke-width: 3;
+  stroke-linecap: round;
+  filter: blur(1.6px);
+  transform-origin: 50% 100%;
+  animation: smoke-sway 4.2s ease-in-out infinite;
+}
+.held-smoke .wisp.thin { stroke-width: 1.6; stroke: rgba(225, 218, 205, 0.22); animation-duration: 3.1s; animation-direction: alternate-reverse; }
+.held-incense.lit .held-smoke { opacity: 1; }
+.held-incense.praying .held-smoke { rotate: 0deg; }
+@keyframes smoke-sway {
+  0%, 100% { transform: skewX(0deg) scaleX(1); }
+  35% { transform: skewX(-7deg) scaleX(1.15); }
+  70% { transform: skewX(5deg) scaleX(0.9); }
+}
+.held-incense.moving { animation: hold-bob 0.75s ease-in-out infinite; }
+@keyframes hold-bob {
+  50% { translate: 2px 7px; }
+}
+.held-incense.praying { right: 50%; margin-right: -3px; bottom: -12vh; height: 42vh; rotate: 0deg; }
+/* 爸爸的便條：一張摺成四折又攤開的便條紙，上緣是撕下來的鋸齒，摺痕一橫一直，字是匆匆寫的、有點斜 */
+.note-paper {
+  margin: 8px 6px 10px;
+  padding: 22px 16px 18px;
+  rotate: -1.2deg;
+  background:
+    linear-gradient(90deg, transparent 49.6%, rgba(90, 70, 40, 0.16) 49.6% 50%, rgba(255, 255, 255, 0.35) 50% 50.5%, transparent 50.5%),
+    linear-gradient(transparent 49.4%, rgba(90, 70, 40, 0.16) 49.4% 50%, rgba(255, 255, 255, 0.3) 50% 50.6%, transparent 50.6%),
+    radial-gradient(ellipse at 80% 85%, rgba(150, 110, 60, 0.18), transparent 55%),
+    linear-gradient(#f3eedd, #e6dec7);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  clip-path: polygon(0 4px, 4% 0, 9% 3px, 14% 1px, 20% 4px, 26% 0, 33% 3px, 39% 1px, 46% 4px, 53% 0, 60% 3px, 67% 1px, 74% 4px, 81% 0, 88% 3px, 94% 1px, 100% 4px, 100% 100%, 0 100%);
+  color: #1f2a3a;
+  font-family: "DFKai-SB", "BiauKai", "KaiTi", "STKaiti", serif;
+  font-size: 15px;
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+.note-paper p { margin: 0 0 2px; transform: skewX(-4deg); }
+.note-paper p:nth-child(3) { margin-left: 0.6em; }
+.note-paper p:last-child { margin-top: 8px; }

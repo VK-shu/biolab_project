@@ -80,6 +80,30 @@ export const EDIARY = {
   ],
 };
 
+// 神明桌抽屜裡，爸爸後來留下的便條（關卡設計：解釋正常全家福為什麼被分成三片）
+export const FATHER_NOTE = [
+  "那張照片已經開始改變我們的家。",
+  "我試過將它丟掉，但隔天，它又出現在原本的地方。",
+  "幸好，當年還多洗了一張。",
+  "她說要把原來的照片分開藏好，免得連最後一張也變了。",
+  "如果有一天，我們連自己的家都認不出來了……",
+  "至少還能記得原本的模樣。",
+];
+// 客廳小茶几底下的媽媽日記
+export const MOTHER_DIARY = [
+  "2026 年 6 月 15 日",
+  "原來，這麼多年來，他始終沒有放下那件事。",
+  "有時候看著宇安，我也會想，如果當年一切順利，現在家裡是不是會更熱鬧一些。",
+  "只是沒想到，他竟然瞞著我做了這些事。",
+  "前幾天晚上，我在客廳聽見他叫我的名字。我應了一聲，才想起他明明還在浴室洗澡。",
+  "我沒有回頭。",
+  "最近，他總是不停地向我道歉，說這一切都是他的錯。",
+  "我又怎麼會不明白他的心情呢？畢竟，那也是我的孩子啊。",
+  "只是，人總得繼續過日子。",
+  "宇安還在等著我們。他什麼都不知道，也不應該因為我們的遺憾而受到傷害。",
+  "等這一切結束，我們再一起去接他回家吧。",
+];
+
 export const CLUES = [
   {
     id: "peephole_p1",
@@ -148,9 +172,9 @@ export const CLUES = [
     text: [EDIARY.date, ...EDIARY.lines].join("\n\n"),
   },
   {
-    id: "photo_shard_dad",
+    id: "photo_shard_1",
     level: "第二關 · 走廊",
-    title: "全家福碎片（爸爸和我）",
+    title: "全家福碎片（一）· 爸爸和我",
     summary: "螢幕下方破洞裡摸到的碎片：爸爸和五歲的我，臉沒有被塗掉。",
     text: "從走廊牆上的破洞裡摸出來的一角照片，邊緣是撕開的。\n\n照片裡爸爸抱著五歲左右的我，兩個人都在笑，爸爸的臉沒有被塗掉。跟黑布底下那張全家福明明是同一個場景，這一角卻正常得讓人鬆了一口氣。",
     image: "/assets/clues/l2_shard_dad.png",
@@ -170,22 +194,42 @@ export const CLUES = [
     text: "從神明桌的香筒裡抽出來的一炷長香，香腳是紅色的，還沒點過。聞起來跟整間客廳的味道一樣。",
   },
   {
-    id: "photo_shard_1",
-    level: "第三關 · 客廳",
-    title: "全家福碎片（一）",
-    summary: "客廳祭壇旁發現的半張照片碎片，寫著父母生辰。",
-    text: "從客廳祭壇周邊找到的全家福碎片（一），背面隱約寫著父母的生辰與未寫完的字跡。集齊兩片碎片，才能在玄關打破儀式、救下父母。",
-    image: "/assets/clues/l3_shard1.png",
-    audio: "/assets/audio/l3_shard1.mp3",
-  },
-  {
     id: "photo_shard_2",
     level: "第三關 · 客廳",
-    title: "全家福碎片（二）",
-    summary: "客廳暗處找到的另一半照片碎片，揭露父母的苦心。",
-    text: "另一半全家福碎片（二），背面的字跡拼湊出父母設下家規的真正用意。帶走兩片碎片後推開玄關大門，就能迎來好結局。",
+    title: "全家福碎片（二）· 空著的右側",
+    summary: "壓在小茶几那壺冷茶底下的碎片：沙發右側空蕩蕩的，沒有小孩。",
+    text: "壓在冷茶壺底下的一角照片，被茶水浸得有點皺。拍到的是沙發的右半邊——空蕩蕩的，什麼都沒有。\n\n異常的那張全家福裡，那個不認識的小孩就坐在這個位置。",
     image: "/assets/clues/l3_shard2.png",
-    audio: "/assets/audio/l3_shard2.mp3",
+  },
+  {
+    id: "photo_shard_3",
+    level: "第三關 · 客廳",
+    title: "全家福碎片（三）· 媽媽",
+    summary: "香爐灰裡找到的碎片：媽媽，臉沒有被塗掉。",
+    text: "閉眼祈禱躲過黑影之後，才在香爐的灰裡找到的碎片。上面是媽媽，臉好好的，還在笑。\n\n背面是空白的，什麼字都沒有。",
+    image: "/assets/clues/l3_shard3.png",
+  },
+  {
+    id: "photo_whole",
+    level: "第三關 · 客廳",
+    title: "拼好的正常全家福",
+    summary: "三片碎片拼起來、在香爐上烤過之後，背面浮出來的字。",
+    text: "三片碎片拼起來，就是原本掛在客廳牆上的那張全家福：爸爸、媽媽、五歲的我，沙發右側空著，沒有第四個人。\n\n在香爐上烤過之後，背面浮出兩行淡褐色的字：\n\n「如果有反轉」\n「母字現」",
+    image: "/assets/clues/l3_photo_whole.png",
+  },
+  {
+    id: "father_note",
+    level: "第三關 · 客廳",
+    title: "爸爸的便條",
+    summary: "神明桌抽屜裡摺起來的便條，說明全家福為什麼被分成三片。",
+    text: FATHER_NOTE.join("\n\n"),
+  },
+  {
+    id: "mother_diary",
+    level: "第三關 · 客廳",
+    title: "媽媽的日記（2026 年 6 月 15 日）",
+    summary: "掉在小茶几底下的日記本，翻開的那一頁。",
+    text: MOTHER_DIARY.join("\n\n"),
   },
   {
     id: "altar_record",
@@ -219,8 +263,17 @@ export function clueOf(id) {
   return CLUES.find((c) => c.id === id) || null;
 }
 
+// 三片全家福碎片：走廊牆洞（爸爸和我）、客廳茶壺底下（空著的右側）、客廳香爐（媽媽）。
+// id 與名字跟玄關那一關（scene4 分支）一致，那邊會用 hasAllShards 和拼好烤過的 photo_whole。
+export const SHARD_IDS = ["photo_shard_1", "photo_shard_2", "photo_shard_3"];
+
+export function hasAllShards(clueIds = []) {
+  return SHARD_IDS.every((id) => clueIds.includes(id));
+}
+
+// 目前的玄關（還沒合併 scene4 之前）：三片都收齊就走好結局
 export function hasGoodEndingClues(clueIds = []) {
-  return clueIds.includes("photo_shard_1") && clueIds.includes("photo_shard_2");
+  return hasAllShards(clueIds);
 }
 
 /** 渲染單筆線索的圖片與錄音播放器；若檔案尚未放入 assets/，會顯示清楚的預留提示。 */
@@ -297,7 +350,8 @@ export function renderClueMedia(clue) {
 }
 
 // 壞結局的開頭依觸發方式不同（存檔的 endingCause），後面「在床上驚醒、鬧鐘停在 1:02:05」共用。
-// door：玄關強行開門（沒有指定時用這個）；rhythm：走廊節奏失敗三次；folder：走廊螢幕同一個錯的資料夾點了三次。
+// door：玄關強行開門（沒有指定時用這個）；rhythm：走廊節奏失敗三次；folder：走廊螢幕同一個錯的資料夾點了三次；
+// parlor：客廳跪墊前被黑影抓到三次。
 const BAD_OPENINGS = {
   door: [
     "你再也無法忍受這棟屋子裡令人窒息的壓迫感，用盡全身力氣猛地拉開玄關大門，頭也不回地向外衝去——",
@@ -310,6 +364,10 @@ const BAD_OPENINGS = {
   folder: [
     "螢幕「啪」地裂成一片蛛網，畫面整個黑了下去。走廊深處的黑暗裡，那個類人形的黑影正朝你急速逼近。",
     "你連後退一步的力氣都沒有，在極度的恐懼中昏了過去……",
+  ],
+  parlor: [
+    "你又一次沒忍住，眨了眼。神明桌上方的黑影在那一瞬間貼到你面前，冰冷得像一整面潮濕的牆，濃烈的線香味灌進你的喉嚨。",
+    "你想叫，卻發不出任何聲音。燭光一根接一根熄滅，眼前只剩下一片沒有盡頭的黑。",
   ],
 };
 

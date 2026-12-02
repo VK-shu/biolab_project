@@ -9,7 +9,7 @@ import * as desktop from "./levels/02_rhythm/desktop.js";
 import * as chase from "./levels/03_chase/index.js";
 import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
-import { BOOKS, CLUES, HOMEWORK, P1_STORY, PYTHON_MANUAL, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
+import { BOOKS, CLUES, FATHER_NOTE, HOMEWORK, MOTHER_DIARY, P1_STORY, PYTHON_MANUAL, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
 import { getVolume, setVolume, track } from "./shared/volume.js";
 import {
   EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
@@ -44,8 +44,13 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     hid: !!save.flags?.hid,
     caughtCount: Number(save.flags?.caughtCount || 0),
     shade: !!save.flags?.shade,   // 客廳：第一次進門時站在中央的黑影已經散掉了
+    tvSeen: !!save.flags?.tvSeen, // 客廳：電視亮過一次了（之後再也打不開）
+    baked: !!save.flags?.baked,   // 客廳：三片全家福碎片拼好、在香爐上烤出了字（玄關的密碼 B 要用）
+    holding: save.flags?.holding === "incense" ? "incense" : "",   // 手上拿著的東西（目前只有香）
+    incenseLit: !!save.flags?.incenseLit,                          // 手上那炷香點著了
   };
   const clues = new Set(Array.isArray(save.clues) ? save.clues : []);
+  if (clues.delete("photo_shard_dad")) clues.add("photo_shard_1");
   let activeMedia = null;
   function stopMedia() {
     activeMedia?.stop?.();
@@ -179,7 +184,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   zoomInBtn.title = "放大畫面 (+)";
   zoomBar.append(zoomOutBtn, zoomResetBtn, zoomInBtn);
   function setZoom(next) {
-    zoom = clamp(Math.round(next * 20) / 20, 0.75, 2.5);
+    setZoomRaw(Math.round(next * 20) / 20);
+  }
+  function setZoomRaw(next) {
+    zoom = clamp(next, 0.75, 2.5);
     persp = Math.round((window.innerHeight / 2 / Math.tan(FOV_V / 2)) * zoom);
     view.style.perspective = `${persp}px`;
     zoomResetBtn.textContent = `${zoom.toFixed(1)}×`;
@@ -203,7 +211,14 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove("show"), ms);
   }
-  root.replaceChildren(view, omen, gazeDot, cross, prompt, task, act, sheet, sig, hud, panel, zoomBar, toast);
+  // 拿在手上的香：從畫面右下角伸進來，看不到手；點著時香頭發紅、冒一縷細煙；跪下時移到正中間
+  const heldItem = document.createElement("div");
+  heldItem.className = "held-incense";
+  heldItem.hidden = true;
+  heldItem.innerHTML = `<i class="stick"></i><svg class="held-smoke" viewBox="0 0 40 200" preserveAspectRatio="none" aria-hidden="true">
+    <path class="wisp" d="M20 200c-5-20 7-36 1-56s6-30-1-50 5-32-1-48 3-26 1-46"/>
+    <path class="wisp thin" d="M20 200c4-18-6-34 0-54s-5-28 2-48-4-30 1-46-2-28-1-52"/></svg>`;
+  root.replaceChildren(view, heldItem, omen, gazeDot, cross, prompt, task, act, sheet, sig, hud, panel, zoomBar, toast);
 
   const pose = {
     x: save.x ?? spec.arrive.x,
@@ -290,6 +305,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (sheetKind === "lid") return !flags.lid;
     return false;
   }
+  let lastTarget = "";      // 這一幀準心對著的東西（點兩下茶壺、動作按鈕用）
+  let teapotTap = 0;       // 上一次點茶壺的時間（點兩下才打開）
   let lampWasOff = false;   // 走廊頂燈上一幀是不是熄的（每熄一次喀一聲）
   const mirrorLook = { yaw: pose.yaw, pitch: pose.pitch };   // 上一幀的視線，用來判斷盯著鏡子時有沒有在轉頭
   let sheetKind = "";
@@ -338,7 +355,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const frozen = menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit) || !!mood.kneel;
+    const frozen = menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit) || !!mood.kneel || !!mood.tv;
     const up = frozen ? 0 : axis(held, "w", "arrowup", "s", "arrowdown");
     const side = frozen ? 0 : axis(held, "d", "arrowright", "a", "arrowleft");
     const sin = Math.sin(pose.yaw);
@@ -367,9 +384,19 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }
     if (!hits(nx, pose.z, spec.solids)) pose.x = nx;
     if (!hits(pose.x, nz, spec.solids)) pose.z = nz;
-    if (mood.pitchTo != null) {   // 客廳：黑影浮現時「抬頭一看」，視線慢慢抬上去
+    // 客廳：黑影浮現時「抬頭一看」、打開電視時轉向電視並推近，視線與縮放都慢慢過去
+    if (mood.pitchTo != null) {
       pose.pitch += (mood.pitchTo - pose.pitch) * Math.min(1, dt * 3.5);
       if (Math.abs(mood.pitchTo - pose.pitch) < 0.01) mood.pitchTo = null;
+    }
+    if (mood.yawTo != null) {
+      const turn = Math.atan2(Math.sin(mood.yawTo - pose.yaw), Math.cos(mood.yawTo - pose.yaw));
+      pose.yaw += turn * Math.min(1, dt * 3.5);
+      if (Math.abs(turn) < 0.01) mood.yawTo = null;
+    }
+    if (mood.zoomTo != null) {
+      const next = zoom + (mood.zoomTo - zoom) * Math.min(1, dt * 3);
+      if (Math.abs(mood.zoomTo - next) < 0.01) { setZoom(mood.zoomTo); mood.zoomTo = null; } else setZoomRaw(next);
     }
     const eye = mood.kneel ? chase.KNEEL_EYE : EYE;   // 客廳跪在跪墊上時眼睛比較低
     world.style.transform = `translateZ(${persp}px) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, ${eye * M}px, ${-pose.z * M}px)`;
@@ -380,7 +407,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const { focusing, relaxing, gripping } = sense;
     const target = roomId === "bedroom" ? bedroom.target(pose, flags, gaze)
       : roomId === "corridor" ? rhythm.target(pose, flags)
-        : roomId === "parlor" ? chase.target(pose, flags, mood) : "";
+        : roomId === "parlor" ? chase.target(pose, flags, mood, { eye, diaryTaken: clues.has("mother_diary") }) : "";
+    lastTarget = target;
     let changed = false;
 
     if (roomId === "bedroom" && !sheetKind) {
@@ -474,6 +502,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }
 
     paint(facing, focusing, relaxing, target, gripping, sense);
+    heldItem.hidden = flags.holding !== "incense";
+    heldItem.classList.toggle("lit", flags.incenseLit);
+    heldItem.classList.toggle("praying", !!mood.kneel);
+    heldItem.classList.toggle("moving", !!(up || side));
     if (changed) snapshot();
     if (!leaving && !caught && !menuOpen && !sheetKind && !overlayBusy) {
       // 南北的出口是牆正中間的門；東西的出口是走到那一端的盡頭（走廊）
@@ -556,9 +588,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       else if (target === "hole") actLabel = "伸手進洞裡摸";
       else if (target === "wall" && clues.has("pencil")) actLabel = "用鉛筆在牆上畫";
     } else if (roomId === "parlor") {
-      if (flags.hid && !clues.has("photo_shard_1")) actLabel = "撿取全家福碎片（一）";
-      else if (flags.hid && !clues.has("photo_shard_2")) actLabel = "撿取全家福碎片（二）";
-      else actLabel = chase.actLabel(flags, target, { hasIncense: clues.has("incense") });
+      actLabel = mood.baking ? "" : chase.actLabel(flags, target, { has: (id) => clues.has(id) });
     } else if (roomId === "altar") {
       actLabel = "檢視玄關大門";
     }
@@ -627,6 +657,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         onEnter(snapshot({
           roomId: "ending",
           ending: "bad",
+          endingCause: "parlor",
           loops: (save.loops || 0) + 1,
         }));
       }, 900);
@@ -773,7 +804,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     );
   }
 
-  function openClueDetail(id, fromBag = false, onBack = null) {
+  function openClueDetail(id, fromBag = false, onBack = null, backLabel = "返回玄關") {
     const clue = clueOf(id);
     if (!clue) return;
     if (id === "python_manual") { renderManual(fromBag ? true : null); return; }
@@ -786,12 +817,33 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const bits = [head(clue.title), note(clue.level)];
     const media = renderClueMedia(clue);
     bits.push(media.el);
-    for (const para of clue.text.split("\n\n")) {
-      bits.push(note(para));
+    if (id === "father_note") {
+      // 爸爸的便條：一張摺過的便條紙，上緣撕過，摺痕還在，字是匆匆寫的
+      const paper = document.createElement("div");
+      paper.className = "note-paper";
+      paper.append(...FATHER_NOTE.map((t) => { const p = document.createElement("p"); p.textContent = t; return p; }));
+      bits.push(paper);
+    } else if (id === "mother_diary") {
+      // 媽媽的日記：一頁橫線日記紙，日期寫在右上角，字是手寫的
+      const [date, ...lines] = MOTHER_DIARY;
+      const page = document.createElement("div");
+      page.className = "diary-page";
+      const day = document.createElement("p");
+      day.className = "diary-date";
+      day.textContent = date;
+      page.append(day, ...lines.map((t) => { const p = document.createElement("p"); p.textContent = t; return p; }));
+      bits.push(page);
+    } else {
+      for (const para of clue.text.split("\n\n")) {
+        bits.push(note(para));
+      }
     }
     const buttons = [];
+    if (fromBag && id === "incense") {
+      buttons.push(press(flags.holding === "incense" ? "收起來" : "拿在手上", () => { toggleHold(); openClueDetail("incense", true); }));
+    }
     if (fromBag) buttons.push(press("返回背包", openBag));
-    else if (onBack) buttons.push(press("返回玄關", onBack));
+    else if (onBack) buttons.push(press(backLabel, onBack));
     buttons.push(press("關閉", closeSheet));
     fillSheet(bits, buttons);
     activeMedia = media;
@@ -812,7 +864,50 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (kind === "stand" || kind === "drawer") renderDrawer();
     else if (kind === "lid") renderLid();
     else if (kind === "shelf") renderShelf();
+    else if (kind === "altarDrawer") renderAltarDrawer();
+    else if (kind === "incensePot") renderIncensePot();
     else renderDesk();
+  }
+  // 客廳神明桌的香筒：抽一炷香，拿在手上或收進背包
+  function renderIncensePot() {
+    const take = (hold) => {
+      collectClue("incense");
+      if (hold) flags.holding = "incense";
+      snapshot();
+      tone(900, 0.05, "triangle", 0.02);
+      closeSheet();
+      showToast(hold ? chase.TOUCH_TEXT.hold : chase.TOUCH_TEXT.incense);
+    };
+    fillSheet(
+      [head("香筒"), note("香筒裡插著一把還沒點的長香，香腳是紅色的。")],
+      [press("拿一炷在手上", () => take(true)), press("收進背包", () => take(false)), press("放下", closeSheet)],
+    );
+  }
+  // 手上的香：拿出來／收起來（從背包裡的「一炷香」操作）
+  function toggleHold() {
+    flags.holding = flags.holding === "incense" ? "" : "incense";
+    snapshot();
+    tone(flags.holding ? 760 : 520, 0.05, "triangle", 0.018);
+  }
+  // 拿著香對著神明桌的蠟燭：點香
+  function lightIncense() {
+    flags.incenseLit = true;
+    snapshot();
+    hiss(0.5, 0.025);
+    tone(320, 0.4, "sine", 0.015);
+    showToast(chase.TOUCH_TEXT.light);
+  }
+  // 客廳神明桌的抽屜：左邊放著爸爸的便條；右邊拉不開（之後放解玄關密碼的謎題，待設計）
+  function renderAltarDrawer() {
+    const read = () => openClueDetail("father_note", false, () => openSheet("altarDrawer"), "返回抽屜");
+    fillSheet(
+      [
+        head("神明桌的抽屜"),
+        note("左邊的抽屜一拉就開了，裡面壓著一張摺起來的便條，是爸爸的字。"),
+        note("右邊的抽屜卡得很緊，怎麼拉都拉不開。"),
+      ],
+      [press(clues.has("father_note") ? "再看一次便條" : "讀便條", read), press("放下", closeSheet)],
+    );
   }
   // 走廊螢幕的蓋子：三位數密碼鎖，和第一關抽屜同一套操作（眨眼切位、短握 +1、連握 5 秒確認）。密碼藏在頂燈的閃法裡。
   function renderLid() {
@@ -1235,7 +1330,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       mood.reaching = false;
       if (!running) return;
       flags.holeTries += 1;
-      const got = rhythm.holeOutcome(flags.holeTries, { hasCoins: clues.has("coins"), hasShard: clues.has("photo_shard_dad") });
+      const got = rhythm.holeOutcome(flags.holeTries, { hasCoins: clues.has("coins"), hasShard: clues.has("photo_shard_1") });
       if (got.kind === "coins") {
         collectClue("coins");
         tone(2400, 0.08, "triangle", 0.03);
@@ -1247,10 +1342,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         view.classList.add("shake");
       }
       if (got.kind === "shard") {
-        collectClue("photo_shard_dad");
+        collectClue("photo_shard_1");
         chime();
         showToast(got.text, 900);
-        setTimeout(() => { if (running && !sheetKind && !overlayBusy) openClueDetail("photo_shard_dad"); }, 900);
+        setTimeout(() => { if (running && !sheetKind && !overlayBusy) openClueDetail("photo_shard_1"); }, 900);
       } else {
         showToast(got.text);
       }
@@ -1292,6 +1387,110 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       announced = "";
       sting();
     }, chase.SCRATCH_S * 1000);
+  }
+  // 電視：轉過去對著電視、推近，雪花（1 秒）→ 客廳的畫面（約 4.6 秒，黑影在第 1.2 秒起花 2.4 秒從你身後飄過）
+  // → 黑影過去一秒後「啪」自己斷電。只會亮這一次
+  function playTv() {
+    if (mood.tv) return;
+    if (flags.tvSeen) {
+      tone(2200, 0.02, "square", 0.02);
+      showToast(chase.TOUCH_TEXT.tvDead);
+      return;
+    }
+    const screen = built.tvScreen;
+    const before = zoom;
+    const dx = chase.TV_AIM.x - pose.x;
+    const dz = chase.TV_AIM.z - pose.z;
+    const dist = Math.hypot(dx, dz);
+    mood.yawTo = Math.atan2(dx, -dz);
+    mood.pitchTo = Math.atan2(chase.TV_AIM.y - EYE, dist);
+    mood.zoomTo = clamp(dist * 0.6, 1.2, 2.4);
+    mood.tv = "snow";
+    announced = "";
+    tone(1400, 0.03, "square", 0.02);   // 按下開關
+    hiss(1.0, 0.05);
+    screen?.classList.add("snow");
+    const later = (ms, fn) => setTimeout(() => { if (running) fn(); }, ms);
+    later(1000, () => {
+      screen?.classList.replace("snow", "feed");
+      mood.tv = "feed";
+      announced = "";
+      tone(60, 4.6, "sine", 0.03);
+    });
+    later(5600, () => {
+      screen?.classList.add("off");
+      mood.tv = "off";
+      announced = "";
+      tone(1900, 0.03, "square", 0.05);
+      tone(80, 0.25, "sine", 0.08);
+    });
+    later(6000, () => {
+      screen?.classList.remove("feed", "off");
+      flags.tvSeen = true;
+      snapshot();
+    });
+    later(7200, () => {
+      mood.tv = "";
+      mood.zoomTo = before;
+      announced = "";
+    });
+  }
+  function hiss(seconds, volume) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const len = Math.floor(ctx.sampleRate * seconds);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const gain = ctx.createGain();
+      gain.gain.value = volume * getVolume();
+      src.connect(gain).connect(ctx.destination);
+      src.start();
+    } catch { /* 瀏覽器還沒允許出聲 */ }
+  }
+  // 茶壺：沒有提示，對著茶壺點兩下才會把它提起來，底下壓著全家福碎片（二）
+  function openTeapot() {
+    if (clues.has("photo_shard_2")) return;
+    built.teapot?.classList.add("lifted");
+    built.photoCorner?.classList.add("taken");
+    tone(900, 0.06, "triangle", 0.02);
+    showToast(chase.TOUCH_TEXT.teapot, 1100);
+    collectClue("photo_shard_2");
+    snapshot();
+    setTimeout(() => { if (running && !sheetKind && !overlayBusy) openClueDetail("photo_shard_2"); }, 1200);
+    setTimeout(() => built.teapot?.classList.remove("lifted"), 1500);
+  }
+  // 香爐：躲過黑影之前只有香灰；之後灰裡埋著碎片（三）；三片都在身上時，拼起來放到香爐上烤，背面浮出字
+  function touchBurner() {
+    if (mood.baking) return;
+    if (!flags.hid) { showToast(chase.TOUCH_TEXT.burnerEmpty); return; }
+    if (!clues.has("photo_shard_3")) {
+      collectClue("photo_shard_3");
+      snapshot();
+      tone(700, 0.08, "triangle", 0.02);
+      showToast(chase.TOUCH_TEXT.burnerShard, 1000);
+      setTimeout(() => { if (running && !sheetKind && !overlayBusy) openClueDetail("photo_shard_3"); }, 1100);
+      return;
+    }
+    if (["photo_shard_1", "photo_shard_2", "photo_shard_3"].every((id) => clues.has(id)) && !flags.baked) {
+      mood.baking = true;
+      showToast(chase.TOUCH_TEXT.bake, 3000);
+      tone(180, 1.8, "sine", 0.02);
+      setTimeout(() => {
+        if (!running) return;
+        mood.baking = false;
+        flags.baked = true;
+        collectClue("photo_whole");
+        snapshot();
+        chime();
+        openClueDetail("photo_whole");
+      }, 2600);
+      return;
+    }
+    showToast(chase.TOUCH_TEXT.burnerDone);
   }
   // 鏡子浮現雙胞胎的超音波照片：約 1 秒慢慢浮現、停 2 秒，然後一下子消失；繼續盯著，再 4 秒又會出現
   function revealMirror() {
@@ -1494,17 +1693,19 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       return;
     }
     if (roomId === "parlor") {
-      if (flags.hid && !clues.has("photo_shard_1")) { openClueDetail("photo_shard_1"); return; }
-      if (flags.hid && !clues.has("photo_shard_2")) { openClueDetail("photo_shard_2"); return; }
-      const spot = chase.target(pose, flags, mood);
+      const spot = lastTarget;
       if (spot === "cushion" && !flags.hid) { kneelDown(); return; }
-      if (spot === "altar" && !clues.has("incense")) {
-        collectClue("incense");
-        snapshot();
-        tone(900, 0.05, "triangle", 0.02);
-        showToast(chase.TOUCH_TEXT.incense);
+      if (spot === "burner") { touchBurner(); return; }
+      if (spot === "incense" && !clues.has("incense")) { openSheet("incensePot"); return; }
+      if (spot === "candle" && flags.holding === "incense" && !flags.incenseLit) { lightIncense(); return; }
+      if (spot === "drawer") { openSheet("altarDrawer"); return; }
+      if (spot === "diary") {
+        built.diary?.classList.add("taken");
+        tone(700, 0.08, "triangle", 0.02);
+        openClueDetail("mother_diary");
         return;
       }
+      if (spot === "tv") { playTv(); return; }
       if (chase.TOUCH_TEXT[spot]) showToast(chase.TOUCH_TEXT[spot], 3600);
       return;
     }
@@ -1527,8 +1728,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     nudgeBgm();
     if (e.target.closest("button") || menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit)) return;
     ensureAudio();
+    if (roomId === "parlor" && lastTarget === "teapot" && !clues.has("photo_shard_2")) {
+      const t = performance.now();
+      if (t - teapotTap < 450) { teapotTap = 0; openTeapot(); } else { teapotTap = t; tone(2500, 0.025, "triangle", 0.012); }
+    }
     view.setPointerCapture?.(e.pointerId);
-    view.requestPointerLock?.();
+    view.requestPointerLock?.()?.catch?.(() => {});   // 瀏覽器不讓鎖滑鼠時（例如不是真的點擊）就算了
   }
   function onPointerMove(e) {
     const locked = document.pointerLockElement === view;
@@ -1558,6 +1763,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   view.focus();
   if (roomId === "parlor") {
     chase.paintMonster(built.monster, 0, false);
+    if (clues.has("photo_shard_2")) built.photoCorner?.classList.add("taken");
+    if (clues.has("mother_diary")) built.diary?.classList.add("taken");
     built.shade?.classList.toggle("show", mood.shade === "show");
     // 門口的黑影：站一下子就自己散掉（用實際的時間，不受畫面更新快慢影響）
     if (mood.shade === "show") {

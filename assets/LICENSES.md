@@ -14,3 +14,6 @@
 | audio/l2_bgm.mp3 | 使用者提供，原檔 mp3/Hell Echo｜地獄回聲般的恐怖音效｜免費無版權音樂音效 ｜Nocopyright Sound - 彬彬無聊做的音樂音效.mp3 | 2026-12-02 | 檔名標為免費無版權（Nocopyright Sound） | 第二關走廊循環背景音樂；節拍遊戲進行時暫停 |
 | audio/l1_peephole.mp3 | Windows 內建語音 Microsoft Hanhan Desktop（zh-TW），音高提高、音量壓低；拖行、悶響、刮門用 Python（numpy / scipy）合成後以 ffmpeg 8 轉成 mp3 | 2026-12-02 | 本機產生，供本遊戲使用 | 台詞：「爸爸」「爸爸，你在哪裡」。對應貓眼劇情：黑影拖過、撞擊、指甲刮門，再接極輕的孩童聲 |
 | images/ultrasound_twins.png | 組員提供（來源待補） | 2026-12-02 | 待補 | 走廊鏡子彩蛋：泛黃的雙胞胎超音波照片 |
+| clues/l3_shard2.png | 組內提供，原檔 Clue/04_fragment_empty_sofa.png | 2026-12-02 | 供本遊戲使用 | 客廳茶壺底下的全家福碎片（二）：沙發右側空著 |
+| clues/l3_shard3.png | 組內提供，原檔 Clue/05_fragment_mother.png | 2026-12-02 | 供本遊戲使用 | 客廳香爐灰裡的全家福碎片（三）：媽媽 |
+| clues/l3_photo_whole.png | 組內提供，原檔 Clue/07_reassembled_family.png | 2026-12-02 | 供本遊戲使用 | 三片碎片拼好、在香爐上烤過的正常全家福 |

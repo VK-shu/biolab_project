@@ -1,7 +1,7 @@
 // 第三關：客廳。
 // 從走廊轉角的窄走道走進來（北牆的門口），面向南：
 //   正前方（南牆）是電視櫃與黑屏的電視，電視上方原本掛全家福的地方只剩一塊白印子和一張扭曲的黃紙；
-//   電視櫃左邊（東）是小茶几：幾碟冷掉的素菜、一壺冷茶、小盤子底下露出一角相片紙邊；
+//   電視櫃左邊（東）是小茶几：幾碟冷掉的素菜、一壺冷茶（茶壺底下露出一角相片紙邊），桌子底下掉著媽媽的日記；
 //   房間中間是正對電視的舊皮沙發；沙發右邊（西牆）是神明桌（上桌放紅布蒙住的牌位與一座新的小牌位，
 //   下桌放香爐、蠟燭、香筒與壓在香爐下的黃紙），桌前地上一個暗紅色的跪墊；
 //   神明桌右邊（西牆北段）原本是廚房的門，現在是一面死牆；左後方（東牆南段）是通往玄關的走道。
@@ -12,10 +12,17 @@
 //   - 每眨一次眼，祂就靠近一步；眨眼累積到 5 次被抓，退回客廳門口，要重新跪下。
 //   - 閉眼祈禱：EEG 判定為放鬆並持續 7 秒，就逃過（flags.hid）。
 // 模擬：B 鍵＝眨眼；R 鍵＝放鬆、F 鍵＝專注（與其他關相同）。
-// 待決定（之後再回來看）：香只是收進背包的物件（之後可能變成祈禱時要拿著）；
-// 盤子底下的相片紙邊先當作茶壺裡那片全家福碎片；沒跪下就拿不到香爐裡媽媽的碎片。
+// 可以做的事：打開電視（雪花、映出客廳、你身後閃過黑影，一秒後自己斷電，只會亮這一次）；
+//   茶壺點兩下（沒有提示）→ 全家福碎片（二）；跪下並躲過黑影後，香爐的灰裡 → 碎片（三）；
+//   三片碎片（走廊牆洞的是（一））都在身上時，放到香爐上烤 → 拼好的全家福，背面浮出字（玄關的密碼 B 要用）；
+//   神明桌抽屜 → 爸爸的便條；小茶几底下的陰影裡掉著媽媽的日記（很暗，放大視角才容易發現）。
+// 待決定（之後再回來看）：神明桌抽屜的謎題（解出玄關密碼 5225121，右邊那個抽屜先拉不開）；
+//   拿在手上、點著的香對祈禱有沒有影響（現在只是拿著）；沒跪下就拿不到香爐裡媽媽的碎片。
+// 香：從香筒抽一炷，可以拿在手上或收進背包（背包裡也能拿出來）；拿在手上時對著神明桌的蠟燭可以點香，
+//   點著的香頭會紅、冒一縷細煙；跪下時香會移到畫面正中間，像雙手捧著香。
 
 import { h } from "../../../ui.js";
+import { audioOut } from "../../shared/volume.js";
 import { M, box, decal, face, shell } from "../../shared/space.js";
 
 export const BLINK_LIMIT = 5;   // 眨眼累積到這次數就被殺
@@ -43,6 +50,16 @@ const LO = { x: -IN_X + 0.6 + 0.35, w: 0.7, d: 2.1, h: 0.88 }; // 下桌：在�
 const CUSHION = { x: LO.x + LO.w / 2 + 0.42, w: 0.42, d: 0.5 };
 const KITCHEN = { z0: -3.0, z1: -1.35 };                     // 西牆北段：原本是廚房的門
 const PHOTO = { w: 1.0, h: 0.78, lift: 1.58 };               // 電視上方：原本掛全家福的地方
+const TEAPOT = { x: SIDE.x - 0.12, z: SIDE.z + 0.14 };       // 小茶几上的茶壺（底下壓著相片）
+const DIARY = { x: SIDE.x + 0.05, z: SIDE.z + 0.1 };         // 小茶几底下的媽媽日記（推到靠牆的陰影裡）
+export const TV_AIM = { x: TVC.x, y: TV.lift + TV.h / 2, z: TVC.z };
+// 神明桌上的四根白蠟燭：[x, z, 底部離地高度, 蠟燭高度]（下桌兩根、上桌兩根）
+const ALTAR_CANDLES = [
+  [LO.x - 0.05, ALTAR_Z - 0.8, LO.h, 0.12],
+  [LO.x - 0.05, ALTAR_Z + 0.8, LO.h, 0.09],
+  [HI.x + 0.14, ALTAR_Z - 0.75, HI.h, 0.15],
+  [HI.x + 0.14, ALTAR_Z + 0.78, HI.h, 0.11],
+];
 
 export const meta = {
   id: "parlor",
@@ -79,8 +96,8 @@ export function build(world) {
   world.append(face("parlor-doorway back", 0.9 * M, 2.1 * M, `translate(-50%, -100%) translateX(${BACK_X * M}px) translateZ(${-HZ * M + 1}px)`));
   decal(world, "parlor-doorway gate", HX - 0.01, GATE_Z, 0.95, 2.1, 0, "east");
 
-  buildTvWall(world);
-  buildSideTable(world);
+  const tvScreen = buildTvWall(world);
+  const table = buildSideTable(world);
   buildSofa(world);
   buildAltar(world);
 
@@ -89,48 +106,87 @@ export function build(world) {
   shade.style.transform = `translate(-50%, -100%) translateZ(${-0.8 * M}px) rotateY(180deg)`;
   const monster = shadowFigure("chase-figure");
   world.append(shade, monster);
-  return { monster, shade };
+  return { monster, shade, tvScreen, ...table };
 }
 
 // 南牆：電視櫃、電視、櫃上的蠟燭；電視上方原本掛全家福的白印子與黃紙
 function buildTvWall(world) {
   box(world, "tv-cabinet", TVC.x, TVC.z, TVC.w, TVC.h, TVC.d);
   box(world, "tv-foot", TVC.x, TVC.z + 0.06, 0.4, 0.08, 0.24, TVC.h);
-  box(world, "tv", TVC.x, TVC.z + 0.1, TV.w, TV.h, 0.05, TV.lift);
+  const tv = box(world, "tv", TVC.x, TVC.z + 0.1, TV.w, TV.h, 0.05, TV.lift);
+  const screen = tvFeed();
+  tv.querySelector(".tv.north").append(screen);
   // 櫃子上擺滿燒到一半的白蠟燭（高矮不一，有一根已經熄了）
   [[-1.0, 0.13, 1], [-0.88, 0.08, 1], [-0.78, 0.11, 0], [0.8, 0.1, 1], [0.95, 0.14, 1]].forEach(([dx, tall, lit], i) => {
     world.append(candle(TVC.x + dx, TVC.z - 0.08 + (i % 2) * 0.05, TVC.h, tall, lit));
   });
   const mark = decal(world, "photo-mark", 0, IN_Z + 0.12, PHOTO.w, PHOTO.h, PHOTO.lift, "south");
   mark.firstChild.append(h("i", { class: "photo-nail" }), h("i", { class: "twisted-paper" }, talismanScript(11)));
+  return screen;
+}
+
+// 電視螢幕裡的東西：雪花，和電視「看出去」的客廳（後面是回走廊的門口、中間是沙發、最前面是站在電視前的你），
+// 一個黑影從你身後走過去。平常整片是黑的，打開電視時 room.js 依序加上 snow、feed、off。
+function tvFeed() {
+  const screen = h("div", { class: "tv-screen" });
+  screen.innerHTML = `<i class="tv-snow"></i>
+    <svg class="tv-feed" viewBox="0 0 160 92" preserveAspectRatio="none" aria-hidden="true">
+      <rect width="160" height="92" fill="#2e302c"/>
+      <polygon points="0,0 160,0 118,14 42,14" fill="#20221f"/>
+      <polygon points="0,0 42,14 42,58 0,92" fill="#33352f"/>
+      <polygon points="160,0 118,14 118,58 160,92" fill="#2a2c27"/>
+      <rect x="42" y="14" width="76" height="44" fill="#3b3d37"/>
+      <ellipse cx="14" cy="56" rx="14" ry="20" fill="#5a4a3a" opacity="0.55"/>
+      <rect x="72" y="24" width="16" height="34" fill="#121311"/>
+      <polygon points="42,58 118,58 160,92 0,92" fill="#363832"/>
+      <g class="tv-ghost">
+        <path d="M0 24c3 0 4 3 4 6s-1 4-2 5l1 2c4 1 6 4 6 10l1 16h-4l-1-12-1 18h-8l-1-18-1 12h-4l1-16c0-6 2-9 6-10l1-2c-1-1-2-3-2-5s1-6 4-6z" fill="#060706"/>
+      </g>
+      <rect x="44" y="50" width="72" height="10" rx="2" fill="#20211d"/>
+      <rect x="40" y="56" width="80" height="14" rx="3" fill="#252621"/>
+      <path d="M74 92c0-7 5-11 12-12c-2-2-3-5-3-8c0-6 5-10 11-10s11 4 11 10c0 3-1 6-3 8c7 1 12 5 12 12z" fill="#0d0e0c"/>
+    </svg>
+    <i class="tv-scan"></i>`;
+  return screen;
 }
 
 // 電視櫃左邊的小茶几：一盤炒青菜、一盤滷豆干（都冷了，油結成白白的一層，上面落了香灰）、
-// 一小盤豆芽菜，盤子底下壓著一張相片（露出一角白邊），筷子橫在盤子上，旁邊一壺茶
+// 一小盤豆芽菜，筷子橫在盤子上，一壺冷茶，茶壺底下壓著一張相片（露出一角白邊）；
+// 桌子是四支腳的，底下掉著媽媽的日記本（在陰影裡，要放大視角才看得到）
 function buildSideTable(world) {
-  box(world, "side-table", SIDE.x, SIDE.z, SIDE.w, SIDE.h, SIDE.d);
+  box(world, "side-table", SIDE.x, SIDE.z, SIDE.w, 0.04, SIDE.d, SIDE.h - 0.04);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      box(world, "side-leg", SIDE.x + sx * (SIDE.w / 2 - 0.04), SIDE.z + sz * (SIDE.d / 2 - 0.04), 0.035, SIDE.h - 0.04, 0.035);
+    }
+  }
   const top = SIDE.h + 0.002;
   const greens = flat("dish", SIDE.x - 0.15, SIDE.z - 0.07, 0.2, 0.2, top);
   greens.firstChild.append(dishSvg("greens", 17));
   const tofu = flat("dish", SIDE.x + 0.05, SIDE.z + 0.13, 0.17, 0.17, top);
   tofu.firstChild.append(dishSvg("tofu", 41));
+  const small = flat("dish", SIDE.x + 0.17, SIDE.z - 0.1, 0.14, 0.14, top + 0.004);
+  small.firstChild.append(dishSvg("sprouts", 5));
+  const photoCorner = flat("photo-corner", TEAPOT.x + 0.07, TEAPOT.z + 0.08, 0.1, 0.07, top + 0.001, 32);
+  const diary = box(world, "mom-diary", DIARY.x, DIARY.z, 0.15, 0.028, 0.21);
+  diary.style.transform += " rotateY(-17deg)";
+  diary.querySelector(".mom-diary.top").append(h("i", { class: "diary-ribbon" }), h("b", { class: "diary-title" }, "Diary"));
   world.append(
     greens,
     tofu,
-    flat("photo-corner", SIDE.x + 0.22, SIDE.z - 0.15, 0.1, 0.07, top + 0.001, -24),
+    small,
+    photoCorner,
     flat("chopstick", SIDE.x + 0.05, SIDE.z + 0.1, 0.23, 0.008, top + 0.016, 8),
     flat("chopstick", SIDE.x + 0.06, SIDE.z + 0.12, 0.23, 0.008, top + 0.016, 5),
   );
-  const small = flat("dish", SIDE.x + 0.17, SIDE.z - 0.1, 0.14, 0.14, top + 0.004);
-  small.firstChild.append(dishSvg("sprouts", 5));
-  world.append(small);
-  const pot = h("div", { class: "prop" });
-  pot.style.transform = `translate3d(${(SIDE.x - 0.12) * M}px, ${-top * M}px, ${(SIDE.z + 0.14) * M}px)`;
-  pot.append(
+  const teapot = h("div", { class: "prop teapot-prop" });
+  teapot.style.transform = `translate3d(${TEAPOT.x * M}px, ${-top * M}px, ${TEAPOT.z * M}px)`;
+  teapot.append(
     face("teapot", 0.2 * M, 0.15 * M, "translate(-50%, -100%) rotateY(180deg)"),
     face("teapot side", 0.2 * M, 0.15 * M, "translate(-50%, -100%) rotateY(-90deg)"),
   );
-  world.append(pot);
+  world.append(teapot);
+  return { teapot, photoCorner, diary };
 }
 
 // 從上面看的盤子和菜（100 × 100）。seed 固定，每次畫出來一樣。
@@ -247,10 +303,8 @@ function buildAltar(world) {
   box(world, "burner", LO.x - 0.02, ALTAR_Z, 0.22, 0.13, 0.22, top);
   // 三炷香歪歪斜斜地插著，煙卻筆直往上
   [[-0.065, -13], [0, 5], [0.06, 17]].forEach(([dz, tilt]) => world.append(...incense(LO.x - 0.02, ALTAR_Z + dz, top + 0.12, tilt)));
-  // 燒到一半的白蠟燭
-  [[LO.x - 0.05, ALTAR_Z - 0.8, 0.12], [LO.x - 0.05, ALTAR_Z + 0.8, 0.09], [HI.x + 0.14, ALTAR_Z - 0.75, 0.15], [HI.x + 0.14, ALTAR_Z + 0.78, 0.11]].forEach(([cx, cz, tall], i) => {
-    world.append(candle(cx, cz, i < 2 ? top : HI.h, tall, 1));
-  });
+  // 燒到一半的白蠟燭（拿著香時可以湊過去點香）
+  ALTAR_CANDLES.forEach(([cx, cz, y, tall]) => world.append(candle(cx, cz, y, tall, 1)));
   // 香筒：插著一把還沒點的香
   box(world, "incense-pot", LO.x + 0.02, ALTAR_Z - 0.42, 0.08, 0.11, 0.08, top);
   const sticks = h("div", { class: "prop" });
@@ -379,47 +433,63 @@ function shadowFigure(cls) {
   return el;
 }
 
-// ---- 指向：從眼睛往面對的方向（水平）看出去，最先碰到哪一個東西 ----
-// 每個東西是地上的一個長方形（x0..x1, z0..z1）與能碰到的距離。
-const SPOTS = [
-  { id: "altar", x0: -IN_X, x1: LO.x + LO.w / 2, z0: ALTAR_Z - LO.d / 2, z1: ALTAR_Z + LO.d / 2, reach: 2.2 },
-  { id: "kitchen", x0: -HX, x1: -HX + 0.05, z0: KITCHEN.z0, z1: KITCHEN.z1, reach: 2.0 },
-  { id: "side", x0: SIDE.x - SIDE.w / 2, x1: SIDE.x + SIDE.w / 2, z0: SIDE.z - SIDE.d / 2, z1: SIDE.z + SIDE.d / 2, reach: 1.9 },
-  { id: "tv", x0: TVC.x - TVC.w / 2, x1: TVC.x + TVC.w / 2, z0: TVC.z - TVC.d / 2, z1: HZ, reach: 3.2 },
-  { id: "sofa", x0: SOFA.x - SOFA.w / 2, x1: SOFA.x + SOFA.w / 2, z0: SOFA.z - SOFA.d / 2, z1: SOFA.z + SOFA.d / 2, reach: 1.6 },
-  { id: "gate", x0: HX - 0.05, x1: HX + 0.5, z0: GATE_Z - 0.48, z1: GATE_Z + 0.48, reach: 2.2 },
-  { id: "back", x0: BACK_X - 0.45, x1: BACK_X + 0.45, z0: -HZ - 0.5, z1: -HZ + 0.05, reach: 1.6 },
+// ---- 指向：從眼睛沿著視線（含抬頭低頭）看出去，最先碰到哪一個東西 ----
+// 每個東西是一個立方體範圍 [x0, x1, y0, y1, z0, z1]（公尺，y 是離地高度）與伸手碰得到的距離。
+// 神明桌上分得出香爐、香筒、上桌的抽屜，桌前地上的跪墊；小茶几上的茶壺另外算（點兩下才打開，沒有提示）。
+const PICKS = [
+  { id: "cushion", box: [CUSHION.x - 0.25, CUSHION.x + 0.25, 0, 0.2, ALTAR_Z - 0.3, ALTAR_Z + 0.3], reach: 2.2 },
+  { id: "burner", box: [LO.x - 0.16, LO.x + 0.12, LO.h - 0.01, LO.h + 0.48, ALTAR_Z - 0.15, ALTAR_Z + 0.15], reach: 2.5 },
+  { id: "incense", box: [LO.x - 0.06, LO.x + 0.1, LO.h - 0.01, LO.h + 0.34, ALTAR_Z - 0.53, ALTAR_Z - 0.31], reach: 2.5 },
+  ...ALTAR_CANDLES.map(([x, z, y, tall]) => ({ id: "candle", box: [x - 0.06, x + 0.06, y, y + tall + 0.1, z - 0.06, z + 0.06], reach: 2.4 })),
+  { id: "drawer", box: [HI.x + HI.w / 2 - 0.02, HI.x + HI.w / 2 + 0.01, HI.h - 0.32, HI.h, ALTAR_Z - HI.d / 2, ALTAR_Z + HI.d / 2], reach: 2.6 },
+  { id: "altar", box: [LO.x - LO.w / 2, LO.x + LO.w / 2, 0, LO.h, ALTAR_Z - LO.d / 2, ALTAR_Z + LO.d / 2], reach: 2.6 },
+  { id: "altar", box: [HI.x - HI.w / 2, HI.x + HI.w / 2, 0, HI.h + 0.8, ALTAR_Z - HI.d / 2, ALTAR_Z + HI.d / 2], reach: 2.8 },
+  { id: "teapot", box: [TEAPOT.x - 0.1, TEAPOT.x + 0.1, SIDE.h, SIDE.h + 0.17, TEAPOT.z - 0.09, TEAPOT.z + 0.09], reach: 2.0 },
+  { id: "side", box: [SIDE.x - SIDE.w / 2, SIDE.x + SIDE.w / 2, SIDE.h - 0.02, SIDE.h + 0.06, SIDE.z - SIDE.d / 2, SIDE.z + SIDE.d / 2], reach: 2.0 },
+  { id: "diary", box: [DIARY.x - 0.13, DIARY.x + 0.13, 0, 0.07, DIARY.z - 0.15, DIARY.z + 0.15], reach: 3.0 },
+  { id: "tv", box: [TVC.x - TVC.w / 2, TVC.x + TVC.w / 2, 0, TV.lift + TV.h, TVC.z - TVC.d / 2, HZ], reach: 3.6 },
+  { id: "photo", box: [-PHOTO.w / 2 - 0.1, PHOTO.w / 2 + 0.1, PHOTO.lift, PHOTO.lift + PHOTO.h, IN_Z, HZ], reach: 4.2 },
+  { id: "sofa", box: [SOFA.x - SOFA.w / 2, SOFA.x + SOFA.w / 2, 0, 0.9, SOFA.z - SOFA.d / 2, SOFA.z + SOFA.d / 2], reach: 2.0 },
+  { id: "kitchen", box: [-HX - 0.01, -HX + 0.05, 0, 2.4, KITCHEN.z0, KITCHEN.z1], reach: 2.4 },
+  { id: "gate", box: [HX - 0.05, HX + 0.5, 0, 2.1, GATE_Z - 0.48, GATE_Z + 0.48], reach: 2.4 },
+  { id: "back", box: [BACK_X - 0.45, BACK_X + 0.45, 0, 2.1, -HZ - 0.5, -HZ + 0.05], reach: 1.8 },
 ];
-function rayHit(pose) {
-  const dx = Math.sin(pose.yaw);
-  const dz = -Math.cos(pose.yaw);
+function pick(pose, eye, skip) {
+  const cp = Math.cos(pose.pitch);
+  const dir = [Math.sin(pose.yaw) * cp, Math.sin(pose.pitch), -Math.cos(pose.yaw) * cp];
+  const org = [pose.x, eye, pose.z];
   let best = null;
-  for (const s of SPOTS) {
+  for (const item of PICKS) {
+    if (skip(item)) continue;
     let t0 = 0;
-    let t1 = s.reach;
-    for (const [o, d, lo, hi] of [[pose.x, dx, s.x0, s.x1], [pose.z, dz, s.z0, s.z1]]) {
-      if (Math.abs(d) < 1e-6) {
-        if (o < lo || o > hi) { t0 = Infinity; break; }
+    let t1 = item.reach;
+    for (let a = 0; a < 3; a++) {
+      const lo = item.box[a * 2];
+      const hi = item.box[a * 2 + 1];
+      if (Math.abs(dir[a]) < 1e-6) {
+        if (org[a] < lo || org[a] > hi) { t0 = Infinity; break; }
         continue;
       }
-      let a = (lo - o) / d;
-      let b = (hi - o) / d;
-      if (a > b) [a, b] = [b, a];
-      t0 = Math.max(t0, a);
-      t1 = Math.min(t1, b);
+      let u = (lo - org[a]) / dir[a];
+      let v = (hi - org[a]) / dir[a];
+      if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u);
+      t1 = Math.min(t1, v);
     }
-    if (t0 <= t1 && (!best || t0 < best.t)) best = { id: s.id, t: t0 };
+    if (t0 <= t1 && (!best || t0 < best.t)) best = { id: item.id, t: t0 };
   }
   return best?.id || "";
 }
 
-/** 玩家正在看的東西：tv、photo（電視上方的白印子）、side、sofa、altar、cushion、kitchen、gate、back 或空字串。 */
-export function target(pose, flags, mood = {}) {
-  if (mood.kneel) return "";
-  const hit = rayHit(pose);
-  if (hit === "tv" && pose.pitch > 0.16) return "photo";
-  if (hit === "altar" && pose.pitch < -0.42 && pose.x > LO.x + LO.w / 2) return "cushion";
-  return hit;
+/** 玩家正在看的東西：tv、photo（電視上方的白印子）、side、teapot、diary、sofa、altar、burner、incense、drawer、
+ *  candle、cushion、kitchen、gate、back 或空字串。eye 是眼睛高度；日記撿走之後就不算。
+ *  日記不限縮放倍數：它躲在桌子底下的陰影裡、顏色很暗，放大視角才比較容易發現。 */
+export function target(pose, flags, mood = {}, { eye = 1.55, diaryTaken = false } = {}) {
+  if (mood.kneel || mood.tv) return "";
+  // 站在神明桌前、低頭往腳邊看：就是跪墊（不必退後到看得到整個跪墊的距離）
+  const atAltar = pose.x > LO.x + LO.w / 2 && pose.x < CUSHION.x + 0.7 && Math.abs(pose.z - ALTAR_Z) < 0.45;
+  if (atAltar && pose.pitch < -0.7 && Math.abs(Math.atan2(Math.sin(pose.yaw + Math.PI / 2), Math.cos(pose.yaw + Math.PI / 2))) < 1.0) return "cushion";
+  return pick(pose, eye, (item) => item.id === "diary" && diaryTaken);
 }
 
 // ---- 走動範圍與出口：北牆門口、東牆走道口可以走進去（走進去就換場景） ----
@@ -442,10 +512,19 @@ export function canExit() {
   return true;
 }
 
-export function actLabel(flags, spot, { hasIncense = false } = {}) {
+export function actLabel(flags, spot, { has = () => false } = {}) {
   if (spot === "cushion" && !flags.hid) return "跪下";
-  if (spot === "altar" && !hasIncense) return "拿一炷香";
+  if (spot === "burner") {
+    if (flags.hid && !has("photo_shard_3")) return "撥開香灰";
+    if (has("photo_shard_1") && has("photo_shard_2") && has("photo_shard_3") && !flags.baked) return "把三片碎片拼起來，放到香爐上烤";
+    return "查看香爐";
+  }
+  if (spot === "incense" && !has("incense")) return "拿一炷香";
+  if (spot === "candle" && flags.holding === "incense" && !flags.incenseLit) return "用燭火點香";
+  if (spot === "drawer") return "拉開抽屜";
   if (spot === "side") return "碰碰冷掉的素菜";
+  if (spot === "diary") return "撿起來看";
+  if (spot === "tv") return "打開電視";
   if (spot === "kitchen") return "摸摸這面牆";
   return "";
 }
@@ -454,6 +533,14 @@ export const TOUCH_TEXT = {
   side: "菜早就冷透了，上面落了一層細細的香灰。",
   kitchen: "記憶中這裡應該是通往廚房的門，但牆壁冰冷粗糙，連一絲門框的縫隙都沒有……廚房去哪了？",
   incense: "從香筒裡抽了一炷還沒點的香，收進背包。",
+  burnerEmpty: "香灰積得很厚，裡面什麼也沒有。",
+  burnerShard: "撥開還溫溫的香灰，底下埋著一角照片。",
+  burnerDone: "香爐裡只剩香灰。",
+  bake: "你把三片碎片拼在一起，放到香爐上方。熱氣慢慢烘著照片的背面……",
+  teapot: "你把茶壺提起來，底下黏著那張相片，被冷茶浸得皺皺的。",
+  tvDead: "按了好幾下開關，電視一點反應都沒有。",
+  hold: "從香筒裡抽了一炷香，拿在手上。",
+  light: "香頭湊到燭火上，慢慢紅了起來，冒出一縷細細的煙。",
 };
 
 export function line(flags, mood, spot, relaxing, clues = []) {
@@ -465,13 +552,24 @@ export function line(flags, mood, spot, relaxing, clues = []) {
     return `眨眼會讓祂靠近。已眨 ${mood.blinks} / ${BLINK_LIMIT} 次。閉眼放鬆七秒，就能逃過。`;
   }
   if (mood.caught) return `祂抓住你了（失誤 ${flags.caughtCount || 0} / ${MAX_CAUGHT}）。你被退回客廳門口。`;
-  if (flags.hid && (!clues.includes("photo_shard_1") || !clues.includes("photo_shard_2"))) {
-    return "祂退進暗處了。神明桌旁散落著全家福碎片，可以先撿起來。";
-  }
+  if (mood.tv === "snow") return "螢幕閃出一片雪花。";
+  if (mood.tv === "feed") return "雪花裡慢慢浮出客廳的畫面，畫面裡的你站在電視前面。";
+  if (mood.tv === "off") return "電視「啪」地一聲，自己斷電了。";
+  if (flags.hid && !clues.includes("photo_shard_3") && spot !== "burner") return "祂退進暗處了。香爐裡的灰好像被翻動過。";
   if (mood.shade === "gone" && (mood.age || 0) < 7) return "黑影像煙一樣散了，只留下濃得令人作嘔的線香和潮濕的霉味。";
   if (spot === "photo") return "原本掛全家福的地方空了，只剩一塊比較白的印子，中間貼著一張寫滿扭曲字跡的黃紙。";
-  if (spot === "tv") return "電視螢幕一片黑。櫃子上擺滿燒到一半的白蠟燭。";
-  if (spot === "side") return "小茶几上是晚餐沒吃完的幾碟素菜和一壺茶，小盤子底下壓著一張相片，露出一角白邊。";
+  if (spot === "tv") return flags.tvSeen ? "電視螢幕一片黑，再也打不開了。" : "電視螢幕一片黑。櫃子上擺滿燒到一半的白蠟燭。";
+  if (spot === "side") return "小茶几上是晚餐沒吃完的幾碟素菜，旁邊一壺冷掉的茶。";
+  if (spot === "teapot") return clues.includes("photo_shard_2") ? "一壺冷掉的茶。" : "一壺冷掉的茶，茶壺底下壓著一張相片，露出一角白邊。";
+  if (spot === "diary") return "桌子底下掉著一本筆記本。";
+  if (spot === "burner") {
+    if (!flags.hid) return "香爐插著三炷歪斜的長香，香灰積得很厚。";
+    if (!clues.includes("photo_shard_3")) return "香爐的灰好像被翻動過，底下埋著什麼。";
+    return "香爐裡只剩香灰，摸起來還是熱的。";
+  }
+  if (spot === "incense") return "香筒裡插著一把還沒點的香。";
+  if (spot === "candle") return "燒到一半的白蠟燭，燭淚淌了一桌，火光一晃一晃的。";
+  if (spot === "drawer") return "神明桌的上桌有兩個小抽屜。";
   if (spot === "sofa") return "那張舊皮沙發，皮面裂了好幾道口子。";
   if (spot === "altar") return "神明桌上的牌位被紅布蒙住。香爐插著三炷歪斜的長香，煙卻直直地往上升。";
   if (spot === "cushion") return flags.hid ? "暗紅色的舊跪墊。" : "神明桌前擺著一個暗紅色的舊跪墊。";
@@ -530,6 +628,7 @@ export function playScratch(seconds = SCRATCH_S) {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     const ctx = new Ctx();
+    const out = audioOut(ctx);
     const len = Math.floor(ctx.sampleRate * 0.12);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -547,7 +646,7 @@ export function playScratch(seconds = SCRATCH_S) {
       pan.pan.value = Math.random() * 2 - 1;
       const gain = ctx.createGain();
       gain.gain.value = 0.05 + Math.random() * 0.06;
-      src.connect(bp).connect(pan).connect(gain).connect(ctx.destination);
+      src.connect(bp).connect(pan).connect(gain).connect(out);
       src.start(t);
       t += 0.05 + Math.random() * 0.16 * (1 - (t - ctx.currentTime) / (seconds * 1.4));
     }

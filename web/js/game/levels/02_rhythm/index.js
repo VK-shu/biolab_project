@@ -6,7 +6,7 @@
 // 其他關卡的握拳判定（emg_*）不受影響。
 
 import { nowS } from "../../../clock.js";
-import { track } from "../../shared/volume.js";
+import { track, audioOut } from "../../shared/volume.js";
 import { h } from "../../../ui.js";
 import { M, box, decal, face, padlock, shell, wrap } from "../../shared/space.js";
 
@@ -241,6 +241,7 @@ export function playUltrasoundBeat(seconds = 3) {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     const ctx = new Ctx();
+    const out = audioOut(ctx);
     const t0 = ctx.currentTime + 0.05;
     const len = Math.floor(ctx.sampleRate * seconds);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -258,7 +259,7 @@ export function playUltrasoundBeat(seconds = 3) {
       g.gain.exponentialRampToValueAtTime(0.16, t0 + t + 0.05);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + 0.2);
     }
-    noise.connect(bp).connect(g).connect(ctx.destination);
+    noise.connect(bp).connect(g).connect(out);
     noise.start(t0);
     setTimeout(() => ctx.close().catch(() => {}), (seconds + 0.5) * 1000);
   } catch { /* 瀏覽器還沒允許出聲 */ }
@@ -568,6 +569,7 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBr
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       const ctx = new Ctx();
+      const out = audioOut(ctx);
       const len = Math.floor(ctx.sampleRate * 1.7);
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buf.getChannelData(0);
@@ -579,7 +581,7 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBr
       filter.frequency.value = 1600;
       const gain = ctx.createGain();
       gain.gain.value = 0.18;
-      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.connect(filter).connect(gain).connect(out);
       noise.onended = () => ctx.close();
       noise.start();
     } catch { /* 瀏覽器還沒允許出聲 */ }
@@ -780,13 +782,14 @@ function playIntroSound(dropTimes, totalS) {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     const ctx = new Ctx();
+    const out = audioOut(ctx);
     const t0 = ctx.currentTime + 0.05;
     const drone = ctx.createGain();
     drone.gain.setValueAtTime(0, t0);
     drone.gain.linearRampToValueAtTime(0.12, t0 + 3.5);
     drone.gain.setValueAtTime(0.12, t0 + totalS - 0.8);
     drone.gain.linearRampToValueAtTime(0, t0 + totalS);
-    drone.connect(ctx.destination);
+    drone.connect(out);
     for (const f of [41, 43.6, 82.5, 87]) {
       const osc = ctx.createOscillator();
       osc.frequency.value = f;
@@ -794,16 +797,16 @@ function playIntroSound(dropTimes, totalS) {
       osc.start(t0);
       osc.stop(t0 + totalS + 0.1);
     }
-    for (const t of dropTimes) plink(ctx, t0 + t);
-    thump(ctx, t0 + totalS - 1.5);
-    thump(ctx, t0 + totalS - 1.1);
+    for (const t of dropTimes) plink(ctx, out, t0 + t);
+    thump(ctx, out, t0 + totalS - 1.5);
+    thump(ctx, out, t0 + totalS - 1.1);
     const done = setTimeout(() => ctx.close().catch(() => {}), (totalS + 0.6) * 1000);
     return { stop() { clearTimeout(done); ctx.close().catch(() => {}); } };
   } catch {
     return { stop() {} };
   }
 }
-function plink(ctx, at) {
+function plink(ctx, out, at) {
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
   osc.frequency.setValueAtTime(1500 + Math.random() * 500, at);
@@ -811,11 +814,11 @@ function plink(ctx, at) {
   g.gain.setValueAtTime(0.0001, at);
   g.gain.exponentialRampToValueAtTime(0.035, at + 0.005);
   g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
-  osc.connect(g).connect(ctx.destination);
+  osc.connect(g).connect(out);
   osc.start(at);
   osc.stop(at + 0.2);
 }
-function thump(ctx, at) {
+function thump(ctx, out, at) {
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
   osc.frequency.setValueAtTime(75, at);
@@ -823,7 +826,7 @@ function thump(ctx, at) {
   g.gain.setValueAtTime(0.0001, at);
   g.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
-  osc.connect(g).connect(ctx.destination);
+  osc.connect(g).connect(out);
   osc.start(at);
   osc.stop(at + 0.32);
 }

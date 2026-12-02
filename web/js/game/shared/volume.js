@@ -38,3 +38,11 @@ export function track(audio) {
   audio.volume = volume;
   return audio;
 }
+
+// 自己用 WebAudio 合成的音效（不是 <audio>）：接到這個節點而不是 ctx.destination，音量就會跟著滑桿。
+export function audioOut(ctx) {
+  const out = ctx.createGain();
+  out.gain.value = volume;
+  out.connect(ctx.destination);
+  return out;
+}

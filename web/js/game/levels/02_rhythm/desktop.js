@@ -6,6 +6,7 @@
 // 鬼臉目前用程式畫，之後有美術圖可以換掉 .ghost-face。
 
 import { h } from "../../../ui.js";
+import { audioOut } from "../../shared/volume.js";
 import { EDIARY } from "../../shared/clues.js";
 
 export const FOLDERS = ["20260605", "20250606", "20050308"];
@@ -239,7 +240,8 @@ function withAudio(build) {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     const ctx = new Ctx();
-    const total = build(ctx, ctx.currentTime + 0.02);
+    const out = audioOut(ctx);
+    const total = build(ctx, ctx.currentTime + 0.02, out);
     setTimeout(() => ctx.close().catch(() => {}), (total + 0.5) * 1000);
   } catch { /* 瀏覽器還沒允許出聲 */ }
 }
@@ -252,7 +254,7 @@ function noiseBuffer(ctx, seconds) {
 }
 // 黑暗裡的呼吸聲：兩口很輕、很近的吸氣（濾過的雜訊慢慢變大再收掉）
 function breath() {
-  withAudio((ctx, t) => {
+  withAudio((ctx, t, out) => {
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
     bp.frequency.value = 700;
@@ -265,20 +267,20 @@ function breath() {
     }
     const noise = ctx.createBufferSource();
     noise.buffer = noiseBuffer(ctx, 1.8);
-    noise.connect(bp).connect(g).connect(ctx.destination);
+    noise.connect(bp).connect(g).connect(out);
     noise.start(t);
     return 1.8;
   });
 }
 // 尖叫：刺耳的鋸齒波從高往下滑，疊幾個不協和的音，加一點雜訊
 function scream() {
-  withAudio((ctx, t) => {
+  withAudio((ctx, t, out) => {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.36, t + 0.02);
     g.gain.setValueAtTime(0.36, t + 0.5);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
-    g.connect(ctx.destination);
+    g.connect(out);
     for (const [f0, f1] of [[1380, 520], [1460, 600], [1010, 390], [2100, 900]]) {
       const osc = ctx.createOscillator();
       osc.type = "sawtooth";
@@ -299,7 +301,7 @@ function scream() {
 }
 // 鬼臉離開時的雜訊爆開：短促、刺耳的高頻雜訊
 function staticBurst() {
-  withAudio((ctx, t) => {
+  withAudio((ctx, t, out) => {
     const hp = ctx.createBiquadFilter();
     hp.type = "highpass";
     hp.frequency.value = 1400;
@@ -308,14 +310,14 @@ function staticBurst() {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
     const noise = ctx.createBufferSource();
     noise.buffer = noiseBuffer(ctx, 0.5);
-    noise.connect(hp).connect(g).connect(ctx.destination);
+    noise.connect(hp).connect(g).connect(out);
     noise.start(t);
     return 0.5;
   });
 }
 // 玻璃碎裂：短促的高頻雜訊加幾聲清脆的響
 function shatter() {
-  withAudio((ctx, t) => {
+  withAudio((ctx, t, out) => {
     const noise = ctx.createBufferSource();
     noise.buffer = noiseBuffer(ctx, 0.5);
     const hp = ctx.createBiquadFilter();
@@ -324,7 +326,7 @@ function shatter() {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.3, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    noise.connect(hp).connect(g).connect(ctx.destination);
+    noise.connect(hp).connect(g).connect(out);
     noise.start(t);
     for (let i = 0; i < 6; i++) {
       const at = t + 0.03 + Math.random() * 0.3;
@@ -334,7 +336,7 @@ function shatter() {
       og.gain.setValueAtTime(0.0001, at);
       og.gain.exponentialRampToValueAtTime(0.06, at + 0.004);
       og.gain.exponentialRampToValueAtTime(0.0001, at + 0.15);
-      osc.connect(og).connect(ctx.destination);
+      osc.connect(og).connect(out);
       osc.start(at);
       osc.stop(at + 0.16);
     }
@@ -343,12 +345,12 @@ function shatter() {
 }
 // 黑影逼近：越來越大的低頻轟鳴，最後一聲重擊
 function rumble() {
-  withAudio((ctx, t) => {
+  withAudio((ctx, t, out) => {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.35, t + 1.5);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
-    g.connect(ctx.destination);
+    g.connect(out);
     for (const f of [38, 41, 77]) {
       const osc = ctx.createOscillator();
       osc.type = "sawtooth";
@@ -368,7 +370,7 @@ function rumble() {
     hg.gain.setValueAtTime(0.0001, t + 1.55);
     hg.gain.exponentialRampToValueAtTime(0.5, t + 1.57);
     hg.gain.exponentialRampToValueAtTime(0.0001, t + 2.0);
-    hit.connect(hg).connect(ctx.destination);
+    hit.connect(hg).connect(out);
     hit.start(t + 1.55);
     hit.stop(t + 2.05);
     return 2.1;
