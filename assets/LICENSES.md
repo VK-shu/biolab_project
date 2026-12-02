@@ -9,3 +9,4 @@
 | clues/l1_paper_cai.png | 組內提供，原檔 Clue/陰森黃紙才字符-1.png；縮成寬 480 後使用 | 2026-12-02 | 供本遊戲使用 | 房門上的黃符，字為「才」 |
 | clues/l1_paper_kai.png | 組內提供，原檔 Clue/深綠开字古咒符-2.png；縮成寬 480 後使用 | 2026-12-02 | 供本遊戲使用 | 抽屜裡的綠符，字為「开」 |
 | audio/l1_peephole.mp3 | Windows 內建語音 Microsoft Hanhan Desktop（zh-TW），音高提高、音量壓低；拖行、悶響、刮門用 Python（numpy / scipy）合成後以 ffmpeg 8 轉成 mp3 | 2026-12-02 | 本機產生，供本遊戲使用 | 台詞：「爸爸」「爸爸，你在哪裡」。對應貓眼劇情：黑影拖過、撞擊、指甲刮門，再接極輕的孩童聲 |
+| images/ultrasound_twins.png | 組員提供（來源待補） | 2026-12-02 | 待補 | 走廊鏡子彩蛋：泛黃的雙胞胎超音波照片 |

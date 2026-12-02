@@ -1,6 +1,6 @@
 // 第一關：臥室。專注浮字 → 握拳點亮 → 貓眼／照片／密碼櫃 → 貼符推門。
 
-import { HALF, M, box, decal, face, shell } from "../../shared/space.js";
+import { HALF, M, box, decal, face, padlock, shell } from "../../shared/space.js";
 
 // 家具的背面貼齊踢腳板內緣。座標：x 往東（面向書桌時的左手邊）、z 往南（書桌那面牆），單位公尺。
 const IN = HALF - 0.13;
@@ -56,12 +56,11 @@ export function build(world) {
 
   // 床頭櫃：貼牆，鬧鐘的鐘面朝房間（西側）
   box(world, "nightstand", STAND.x, STAND.z, STAND.w, STAND.h, STAND.d);
-  // 上鎖的抽屜：面板比櫃身突出一點，把手下掛著三位數密碼鎖；解開後抽屜拉出來、鎖拿掉（.drawer-open）
+  // 上鎖的抽屜：面板比櫃身突出一點，兩側各一顆木頭拉鈕；正中間的搭扣掛著三位數密碼鎖，
+  // 搭扣鐵片從櫃身上緣蓋下來；解開後抽屜拉出來、鎖拿掉（.drawer-open）
   const drawer = box(world, "drawer", STAND.x - 0.012, STAND.z, STAND.w, 0.18, STAND.d - 0.06, STAND.h - 0.23);
   drawer.classList.add("drawer-prop");
-  const lock = document.createElement("span");
-  lock.className = "drawer-lock";
-  drawer.querySelector(".drawer.west").append(lock);
+  drawer.querySelector(".drawer.west").append(padlock("drawer-lock"));
   const alarm = box(world, "alarm", STAND.x - 0.13, STAND.z - 0.1, 0.1, 0.15, 0.3, STAND.h);
   const digits = document.createElement("b");
   digits.className = "alarm-time";

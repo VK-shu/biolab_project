@@ -7,7 +7,7 @@
 
 import { nowS } from "../../../clock.js";
 import { h } from "../../../ui.js";
-import { M, box, face, shell, wrap } from "../../shared/space.js";
+import { M, box, decal, face, padlock, shell, wrap } from "../../shared/space.js";
 
 const CHART_URL = "/rhythm/beats.json";
 const AUDIO_URL = "/rhythm/track";
@@ -41,12 +41,22 @@ function reshapeWindows(chart) {
 // 走廊：東西向的長條，約 2 公尺寬、32 公尺長。正中間一盞頂燈，燈下的北牆之後要放智慧家庭螢幕；
 // 只有燈下一小塊是亮的，三公尺外幾乎全黑。臥室的門在南牆偏東、離燈 9 公尺的黑暗裡，
 // 玩家從那裡出來，只看得到遠處那一點燈光，背後的門已經反鎖。
-// 鬼打牆：往左或往右走到 WALK 公尺就被黑暗擋住。看完螢幕裡的電子日記後，左邊（西）放行，
-// 走到盡頭進客廳（黑暗散開的畫面與另一頭的鏡子之後再做）。
+// 鬼打牆：往左或往右走到 WALK 公尺就被黑暗擋住。看完螢幕裡的電子日記後（.west-open）：
+//   左邊（西）走得到盡頭：盡頭是一面牆，左手邊（南牆）開了一個轉角，轉進去是 5 公尺長的窄走道，盡頭是客廳的門口，
+//   暗紅的燭光從門口透出來，只照亮轉角附近，走廊其他地方仍然很暗；走進轉角就到客廳。
+//   右邊（東）的黑暗裡多了一面鏡子，照不出人。正對鏡子靜止 4 秒，鏡面會浮現泛黃的雙胞胎超音波照片，
+//   2 秒後消失；繼續盯著，每隔 4 秒又會再浮現一次。
+// 燈下的牆：螢幕正下方有個拳頭大的破洞可以伸手進去摸（機率抽獎，第三次必定摸到全家福碎片）；
+// 其他白牆拿著鉛筆可以點，會跳出「媽媽說不要亂畫牆壁。」
 const HX = 16;         // 走廊東西向半長（公尺）；牆會一直延伸進黑暗裡
 const HZ = 1.0;        // 南北向半寬
 const WALK = 11;       // 鬼打牆的位置
 const DOOR_X = 9;      // 臥室的門在南牆上的位置
+const END_X = -13.6;   // 看完日記後，西邊盡頭那面牆的位置
+const TURN = { x1: -12.4, z1: 6.0 };   // 盡頭左手邊的轉角：x 從 END_X 到 x1，往南走 5 公尺到 z1 是客廳的門口
+const PAD = 0.38;      // 走路時離牆的距離（跟 room.js 的 WALL 一樣）
+const MIRROR_X = 12.6; // 看完日記後，東邊黑暗裡那面立鏡的位置
+const HOLE = { y: 0.9, w: 0.14, h: 0.12 };      // 螢幕正下方的破洞（離地高度、大小）
 
 export const meta = {
   id: "corridor",
@@ -57,7 +67,7 @@ export const meta = {
   hx: HX,
   hz: HZ,
   arrive: { x: DOOR_X, z: 0.4, yaw: -Math.PI / 2, pitch: 0 },
-  exits: [{ dir: "west", to: "parlor" }],
+  exits: [{ dir: "turn", to: "parlor" }],
   solids: [],
 };
 
@@ -66,7 +76,7 @@ export const LID_CODE = "312";
 const PANEL = { y: 1.28, w: 0.36, h: 0.25 };   // 螢幕下緣離地高度與大小（公尺）
 
 export function build(world) {
-  shell(world, { southDoor: true, northDoor: false, southDoorX: DOOR_X, marks: 0, hx: HX, hz: HZ });
+  shell(world, { southDoor: true, northDoor: false, southDoorX: DOOR_X, marks: 0, hx: HX, hz: HZ, southGap: [END_X, TURN.x1] });
   // 頂燈：天花板正中間一盞圓形吸頂燈
   world.append(face("ceiling-lamp", 46, 46, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-3 * M + 3}px)`));
 
@@ -79,10 +89,63 @@ export function build(world) {
   const lid = box(world, "panel-lid", 0, lidZ, PANEL.w + 0.05, lidH, 0.03, lidLift);
   lid.classList.add("lid-prop");
   lid.style.transformOrigin = `0px ${-(lidLift + lidH) * M}px ${(lidZ - 0.015) * M}px`;
-  const lock = document.createElement("span");
-  lock.className = "drawer-lock lid-lock";
-  lid.querySelector(".panel-lid.south").append(lock);
+  lid.querySelector(".panel-lid.south").append(padlock("lid-lock"));
+
+  // 螢幕正下方牆上的破洞：邊緣參差的黑洞，周圍的漆剝落
+  world.append(face("wall-hole", HOLE.w * M, HOLE.h * M, `translate(-50%, -100%) translateY(${-HOLE.y * M}px) translateZ(${-HZ * M + 2}px)`));
+
+  // 看完日記後才出現（CSS 用 .west-open 控制）。
+  // 西邊：盡頭的牆一路延伸成轉角裡的左牆；轉角的右牆、底端有門口的牆、地板與天花板；南牆這一段由 CSS 挖空。
+  const turnW = TURN.x1 - END_X;
+  const turnX = (END_X + TURN.x1) / 2;
+  decal(world, "turn-face turn-end", END_X, (TURN.z1 - HZ - 0.2) / 2, TURN.z1 + HZ + 0.2, 3, 0, "west");
+  decal(world, "turn-face turn-side", TURN.x1, (HZ - 0.02 + TURN.z1) / 2, TURN.z1 - HZ + 0.02, 3, 0, "east");
+  decal(world, "turn-face turn-far", turnX, TURN.z1, turnW, 3, 0, "south").firstChild.append(h("i", { class: "corner-door" }));
+  const fromZ = HZ + 0.18;   // 走廊的地板與天花板鋪到 HZ + 0.2，轉角的從這裡接上
+  world.append(
+    flat("turn-face turn-floor", turnX, (fromZ + TURN.z1) / 2, turnW, TURN.z1 - fromZ, 0.004, false),
+    flat("turn-face turn-ceil", turnX, (fromZ + TURN.z1) / 2, turnW, TURN.z1 - fromZ, 3, true),
+  );
+  box(world, "trim turn-trim", END_X + 0.05, (TURN.z1 - HZ) / 2, 0.1, 0.16, TURN.z1 + HZ - 0.1);
+  box(world, "trim turn-trim", TURN.x1 - 0.05, (HZ + TURN.z1) / 2, 0.1, 0.16, TURN.z1 - HZ);
+
+  // 東邊：黑暗盡頭的一面牆，牆上掛著一面寬鏡子（跟眼睛差不多高，照片是橫的）
+  const wallW = (HZ * 2 + 0.4) * M;
+  const mirrorWall = face("mirror-wall", wallW, 3 * M, `translate(-50%, -100%) rotateY(-90deg) translateZ(${-(MIRROR_X + 0.03) * M}px)`);
+  const mirror = face("mirror-frame", 1.4 * M, 1.1 * M, `translate(-50%, -100%) translateY(${-0.85 * M}px) rotateY(-90deg) translateZ(${-MIRROR_X * M}px)`);
+  mirror.append(h("i", { class: "mirror-glass" }, h("b", { class: "mirror-ghost" })));
+  world.append(mirrorWall, mirror);
   return {};
+}
+
+// 水平的面（地板朝上、天花板朝下），中心在 (x, z)、離地 y 公尺；w 是東西向、d 是南北向的長度。
+function flat(cls, x, z, w, d, y, down) {
+  const g = document.createElement("div");
+  g.className = "prop";
+  g.style.transform = `translate3d(${x * M}px, ${-y * M}px, ${z * M}px)`;
+  g.append(face(cls, w * M, d * M, `translate(-50%, -50%) rotateX(${down ? -90 : 90}deg)`));
+  return g;
+}
+
+// ---- 破洞（彩蛋 2）：每次伸手進去隨機摸到東西；第三次必定摸到全家福碎片（爸爸和五歲的我） ----
+/** tries 是含這一次在內第幾次摸；回傳 { kind, text }，kind 是 shard、coins、web、dirty 或 empty。 */
+export function holeOutcome(tries, { hasCoins = false, hasShard = false } = {}) {
+  if (tries === 3 && !hasShard) {
+    return { kind: "shard", text: "指尖碰到一張硬硬的紙片……是一角全家福。" };
+  }
+  const r = Math.random();
+  if (r < 0.3 && !hasCoins) return { kind: "coins", text: "不知道誰掉在裡面的兩枚十元硬幣。（收進口袋）" };
+  if (r >= 0.3 && r < 0.4) return { kind: "web", text: "摸到一堆黏膩的蜘蛛網。你嫌惡地甩了甩手。" };
+  if (r >= 0.4 && r < 0.6) return { kind: "dirty", text: "什麼都沒摸到，只是手變得黑黑的。" };
+  return { kind: "empty", text: "裡面空蕩蕩的，什麼也沒有。" };
+}
+
+// ---- 鏡子（彩蛋 3）：正對鏡子、身體和視線都不動，累積 4 秒就浮現超音波照片 ----
+export const MIRROR_STARE_S = 4;
+export const MIRROR_SHOW_S = 3;   // 浮現 1 秒、停 2 秒，然後一下子消失；繼續盯著，再 4 秒又會出現
+/** 現在是不是「完全正面、站在鏡子前」：只看位置與方向，有沒有在動由 room.js 判斷。 */
+export function facingMirror(pose, flags) {
+  return !!flags.diary && pose.x > MIRROR_X - 3 && Math.abs(wrap(pose.yaw - Math.PI / 2)) < 0.12 && Math.abs(pose.pitch) < 0.25;
 }
 
 // 頂燈的密碼：一進走廊先亮 2 秒，接著「暗亮」3 下、停 2 秒、1 下、停 2 秒、2 下，
@@ -112,35 +175,91 @@ export function lampOff(age, flags) {
   return false;
 }
 
-/** 面向北牆、站在燈下附近時，看的是螢幕。 */
-export function target(pose) {
-  return Math.abs(wrap(pose.yaw)) < 0.75 && Math.abs(pose.x) < 1.0 ? "panel" : "";
+/**
+ * 現在看的是什麼：
+ *   panel  面向北牆、站在燈下附近，視線平視（螢幕）
+ *   hole   同一個位置但往下看（螢幕正下方的破洞）
+ *   mirror 看完日記後，面向東邊、站在鏡子前
+ *   wall   燈光照得到的其他白牆（南北兩面，拿著鉛筆時可以畫）
+ */
+export function target(pose, flags = {}) {
+  const yaw = wrap(pose.yaw);
+  const north = Math.abs(yaw) < 0.75;
+  const south = Math.abs(wrap(yaw - Math.PI)) < 0.75;
+  if (north && Math.abs(pose.x) < 1.0) return pose.pitch < -0.3 ? "hole" : "panel";
+  if (flags.diary && pose.x > MIRROR_X - 3 && Math.abs(wrap(yaw - Math.PI / 2)) < 0.6) return "mirror";
+  if (flags.diary && pose.z > HZ - PAD + 0.01) return "passage";
+  if (flags.diary && pose.x < END_X + 2.5 && Math.abs(wrap(yaw + Math.PI / 2)) < 0.9) return "corner";
+  if ((north || south) && Math.abs(pose.x) < 4) return "wall";
+  return "";
 }
 
-// 鬼打牆：左右都只能走到 WALK；看完電子日記後左邊放行，可以一路走到西端的出口
-export function walkBounds(flags) {
-  return { minX: flags.diary ? undefined : -WALK, maxX: WALK };
+// 鬼打牆：左右都只能走到 WALK。看完電子日記後，左邊走得到盡頭的牆，右邊走得到鏡子前；
+// 站在轉角口（x 在轉角的寬度內）可以往南走進轉角，進了轉角就只能在轉角裡前後走。
+export function walkBounds(flags, pose) {
+  if (!flags.diary) return { minX: -WALK, maxX: WALK };
+  const inTurn = pose && pose.z > HZ - PAD + 0.001;
+  if (inTurn) return { minX: END_X + PAD, maxX: TURN.x1 - PAD, maxZ: TURN.z1 - PAD };
+  const atMouth = pose && pose.x <= TURN.x1 - PAD;
+  return { minX: END_X + PAD, maxX: MIRROR_X - 0.75, maxZ: atMouth ? TURN.z1 - PAD : undefined };
+}
+
+// 出口：走進轉角、快到客廳門口時
+export function atExit(pose, flags) {
+  return { turn: !!flags.diary && pose.z > TURN.z1 - 0.9 };
 }
 
 export function canExit(flags, dir) {
-  if (dir === "west") return !!flags.diary;
-  return false;
+  return dir === "turn" && !!flags.diary;
 }
 
-export function line(flags, mood, spot = "") {
+export function line(flags, mood, spot = "", hasPencil = false) {
   if (mood.rhythm === "play") return "跟著節拍握拳。圓點出力，長條要抓住。";
   if (mood.rhythm === "fail") return "沒過。再來一次。";
-  if (mood.bump > 0) return "再往前全是黑的。走了幾步，好像又回到原地。";
+  if (spot === "mirror") return "走廊盡頭的牆上掛著一面鏡子，卻照不出你的樣子。";
+  if (!flags.diary && mood.bumpX > 0) return "再往前全是黑的。走了幾步，好像又回到原地。";
   if (!flags.beat && (mood.age || 0) < 4) return "身後的房門「砰」地一聲，自己鎖上了。";
-  if (flags.diary) return "左邊的黑暗散開了一些，好像可以走過去了。";
+  if (spot === "hole") return "螢幕正下方的牆上破了一個拳頭大的洞，裡面黑漆漆的。";
+  if (spot === "wall") return hasPencil ? "斑駁的白色油漆牆。口袋裡的鉛筆好像可以在上面畫點什麼。" : "斑駁的白色油漆牆。";
+  if (spot === "passage") return "窄窄的走道盡頭是客廳的門口，暗紅的燭光一晃一晃的。";
+  if (spot === "corner") return "走廊到底了。燭光是從左手邊的轉角透出來的。";
+  if (flags.diary) return "左邊盡頭的轉角透出微弱的燭光。另一頭的黑暗裡好像多了什麼。";
   if (flags.beat) return spot === "panel" ? "螢幕解鎖了，桌面上只有三個資料夾。" : "螢幕解鎖了。";
   if (spot === "panel") {
     return flags.lid
-      ? "蓋子掀開了。底下的螢幕閃著微弱的雪花。"
+      ? "蓋子掀開了。底下的螢幕閃著微弱的雪花。螢幕下方的牆上好像破了個洞。"
       : "牆上嵌著家裡的中控螢幕，被一個蓋子罩住，蓋子上掛著三位數的鎖。";
   }
   if (flags.lid) return "螢幕的蓋子已經打開了。";
   return "走廊只有一盞燈，一直在閃。燈下的牆上好像嵌著什麼。";
+}
+
+// 鏡子浮現超音波照片時的聲音：超音波儀器裡那種很快的胎兒心跳「咻、咻」聲（濾過的雜訊脈衝）
+export function playUltrasoundBeat(seconds = 3) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const t0 = ctx.currentTime + 0.05;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 380;
+    bp.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    for (let t = 0.1; t < seconds - 0.2; t += 0.42) {       // 每分鐘約 140 下
+      g.gain.exponentialRampToValueAtTime(0.16, t0 + t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + 0.2);
+    }
+    noise.connect(bp).connect(g).connect(ctx.destination);
+    noise.start(t0);
+    setTimeout(() => ctx.close().catch(() => {}), (seconds + 0.5) * 1000);
+  } catch { /* 瀏覽器還沒允許出聲 */ }
 }
 
 export function senseNeed(flags, mood) {

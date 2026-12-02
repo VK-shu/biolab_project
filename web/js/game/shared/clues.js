@@ -149,6 +149,21 @@ export const CLUES = [
     text: [EDIARY.date, ...EDIARY.lines].join("\n\n"),
   },
   {
+    id: "photo_shard_dad",
+    level: "第二關 · 走廊",
+    title: "全家福碎片（爸爸和我）",
+    summary: "螢幕下方破洞裡摸到的碎片：爸爸和五歲的我，臉沒有被塗掉。",
+    text: "從走廊牆上的破洞裡摸出來的一角照片，邊緣是撕開的。\n\n照片裡爸爸抱著五歲左右的我，兩個人都在笑，爸爸的臉沒有被塗掉。跟黑布底下那張全家福明明是同一個場景，這一角卻正常得讓人鬆了一口氣。",
+    image: "/assets/clues/l2_shard_dad.png",
+  },
+  {
+    id: "coins",
+    level: "第二關 · 走廊",
+    title: "兩枚十元硬幣",
+    summary: "螢幕下方破洞裡摸到的，不知道誰掉在裡面。",
+    text: "兩枚有點舊的十元硬幣，摸起來冰冰的。不知道誰掉在牆壁的洞裡。",
+  },
+  {
     id: "photo_shard_1",
     level: "第三關 · 客廳",
     title: "全家福碎片（一）",

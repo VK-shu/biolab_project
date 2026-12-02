@@ -176,41 +176,177 @@
    牆、地板、天花板的寬度是 32.4 公尺，燈在 50%：離燈 0.8 公尺內全亮（47.5%～52.5%），
    2.5 公尺外已經很暗（42.3%、57.7%），8 公尺外全黑（25.3%、74.7%）。臥室的門離燈 9 公尺，在全黑裡。 */
 .fp.room-corridor .veil { opacity: 0.22; transition: none; }
-.fp.room-corridor .wall.north, .fp.room-corridor .wall.south {
-  background:
-    linear-gradient(90deg, #000 0%, #000 25.3%, rgba(0, 0, 0, 0.97) 30%, rgba(0, 0, 0, 0.93) 34.6%, rgba(0, 0, 0, 0.82) 39.2%,
-      rgba(0, 0, 0, 0.6) 42.3%, rgba(0, 0, 0, 0.3) 45.1%, transparent 47.5%, transparent 52.5%, rgba(0, 0, 0, 0.3) 54.9%,
-      rgba(0, 0, 0, 0.6) 57.7%, rgba(0, 0, 0, 0.82) 60.8%, rgba(0, 0, 0, 0.93) 65.4%, rgba(0, 0, 0, 0.97) 70%, #000 74.7%, #000 100%),
-    /* 燈光：偏黃、有點病態的光，從燈下往外散 */
-    radial-gradient(ellipse 4% 90% at 50% 0%, rgba(255, 196, 80, 0.38), transparent 75%),
-    radial-gradient(ellipse 7% 100% at 50% 30%, rgba(255, 186, 60, 0.14), transparent 80%),
-    /* 下半部：1 公尺高的木頭護牆板，上緣一條壓條，木板一片片深淺不一，有水漬，貼地的地方爛黑 */
+/* 走廊的黑暗與額外的光源放在變數裡，看完日記（.west-open）時只換這兩層。
+   北牆、地板的座標：0% 是西端 x = −16.2，每公尺 3.09%；盡頭的牆 x = −13.6 在 8%，轉角 x −13.6～−12.4 在 8%～11.7% */
+.fp.room-corridor {
+  --hall-stops: #000 0%, #000 25.3%, rgba(0, 0, 0, 0.97) 30%, rgba(0, 0, 0, 0.93) 34.6%, rgba(0, 0, 0, 0.82) 39.2%,
+    rgba(0, 0, 0, 0.6) 42.3%, rgba(0, 0, 0, 0.3) 45.1%, transparent 47.5%, transparent 52.5%, rgba(0, 0, 0, 0.3) 54.9%,
+    rgba(0, 0, 0, 0.6) 57.7%, rgba(0, 0, 0, 0.82) 60.8%, rgba(0, 0, 0, 0.93) 65.4%, rgba(0, 0, 0, 0.97) 70%, #000 74.7%, #000 100%;
+  --hall-dark: linear-gradient(90deg, var(--hall-stops));
+  --hall-dark-s: linear-gradient(270deg, var(--hall-stops));
+  --hall-glow: linear-gradient(transparent, transparent);
+  --hall-glow-s: linear-gradient(transparent, transparent);
+  --floor-dark: linear-gradient(90deg, #000 0%, #000 25.3%, rgba(0, 0, 0, 0.95) 34.6%, rgba(0, 0, 0, 0.75) 42.3%, transparent 48%,
+    transparent 52%, rgba(0, 0, 0, 0.75) 57.7%, rgba(0, 0, 0, 0.95) 65.4%, #000 74.7%, #000 100%);
+  --floor-glow: linear-gradient(transparent, transparent);
+  --ceil-dark: linear-gradient(90deg, #000 0%, #000 38%, transparent 46.5%, transparent 53.5%, #000 62%, #000 100%);
+  /* 牆面本身：下半部 1 公尺高的木頭護牆板，上緣一條壓條，木板一片片深淺不一，有水漬，貼地的地方爛黑；
+     上半部斑駁的白色油漆牆（鉛筆彩蛋畫在這裡），越靠近護牆板越髒。走廊兩側和盡頭的轉角共用 */
+  --hall-paint:
     linear-gradient(#2a1c11, #1a110a) 0 calc(100% - 140px) / 100% 7px no-repeat,
     radial-gradient(ellipse 40px 60px at 50% 100%, rgba(8, 6, 3, 0.8), transparent 70%) 0 100% / 190px 140px repeat-x,
     radial-gradient(ellipse 16px 44px at 50% 35%, rgba(18, 12, 6, 0.5), transparent 70%) 37px 100% / 130px 140px repeat-x,
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0 2px, transparent 2px 24px) 0 100% / 100% 140px no-repeat,
     repeating-linear-gradient(90deg, #4a3522 0 26px, #3d2a1a 26px 52px, #46311f 52px 78px, #362516 78px 104px) 0 100% / 100% 140px no-repeat,
-    /* 上半部：斑駁的白色油漆牆（鉛筆彩蛋畫在這裡），越靠近護牆板越髒 */
     linear-gradient(180deg, transparent 45%, rgba(40, 32, 24, 0.4) 66%),
     radial-gradient(ellipse 60px 44px at 30% 40%, rgba(84, 74, 58, 0.32), transparent 70%) 0 0 / 230px 300px,
     radial-gradient(ellipse 34px 70px at 70% 62%, rgba(70, 60, 46, 0.28), transparent 70%) 0 0 / 370px 330px,
     radial-gradient(ellipse 22px 16px at 50% 50%, rgba(214, 208, 192, 0.5), transparent 70%) 0 0 / 150px 190px,
     linear-gradient(180deg, #b6ae9c, #8c8576);
 }
+/* 看完日記：西邊仍然很暗，只有盡頭左手邊的轉角透出客廳的暗紅燭光，照亮對面的北牆下半部和轉角口的地板；
+   南牆在轉角口（88.3%～92.5%，南牆的座標是反的）挖空。東邊不變，鏡子附近一點冷光 */
+.fp.room-corridor.west-open {
+  --hall-stops: #000 0%, #000 7.9%, rgba(0, 0, 0, 0.74) 8.1%, rgba(0, 0, 0, 0.68) 9.9%, rgba(0, 0, 0, 0.8) 12%,
+    rgba(0, 0, 0, 0.9) 14.5%, rgba(0, 0, 0, 0.95) 17.6%, rgba(0, 0, 0, 0.97) 22%, rgba(0, 0, 0, 0.97) 30%, rgba(0, 0, 0, 0.93) 34.6%,
+    rgba(0, 0, 0, 0.82) 39.2%, rgba(0, 0, 0, 0.6) 42.3%, rgba(0, 0, 0, 0.3) 45.1%, transparent 47.5%, transparent 52.5%, rgba(0, 0, 0, 0.3) 54.9%,
+    rgba(0, 0, 0, 0.6) 57.7%, rgba(0, 0, 0, 0.82) 60.8%, rgba(0, 0, 0, 0.93) 65.4%, rgba(0, 0, 0, 0.97) 70%, #000 74.7%, #000 100%;
+  --hall-stops-s: #000 0%, #000 7.9%, rgba(0, 0, 0, 0.82) 8.1%, rgba(0, 0, 0, 0.82) 11.7%, rgba(0, 0, 0, 0.88) 12.4%,
+    rgba(0, 0, 0, 0.93) 14.5%, rgba(0, 0, 0, 0.96) 17.6%, rgba(0, 0, 0, 0.97) 22%, rgba(0, 0, 0, 0.97) 30%, rgba(0, 0, 0, 0.93) 34.6%,
+    rgba(0, 0, 0, 0.82) 39.2%, rgba(0, 0, 0, 0.6) 42.3%, rgba(0, 0, 0, 0.3) 45.1%, transparent 47.5%, transparent 52.5%, rgba(0, 0, 0, 0.3) 54.9%,
+    rgba(0, 0, 0, 0.6) 57.7%, rgba(0, 0, 0, 0.82) 60.8%, rgba(0, 0, 0, 0.93) 65.4%, rgba(0, 0, 0, 0.97) 70%, #000 74.7%, #000 100%;
+  --hall-dark-s: linear-gradient(270deg, var(--hall-stops-s));
+  --hall-glow: radial-gradient(ellipse 3.2% 80% at 9.9% 92%, rgba(255, 115, 50, 0.34), transparent 75%),
+    radial-gradient(ellipse 3% 50% at 89% 48%, rgba(150, 180, 205, 0.1), transparent 80%);
+  --hall-glow-s: radial-gradient(ellipse 1.2% 70% at 88% 92%, rgba(255, 115, 50, 0.16), transparent 75%),
+    radial-gradient(ellipse 3% 50% at 11% 48%, rgba(150, 180, 205, 0.1), transparent 80%);
+  --floor-dark: linear-gradient(90deg, #000 0%, #000 7.9%, rgba(0, 0, 0, 0.64) 8.1%, rgba(0, 0, 0, 0.62) 9.9%, rgba(0, 0, 0, 0.76) 12%,
+    rgba(0, 0, 0, 0.9) 14.5%, rgba(0, 0, 0, 0.96) 18%, rgba(0, 0, 0, 0.97) 25.3%, rgba(0, 0, 0, 0.95) 34.6%, rgba(0, 0, 0, 0.75) 42.3%,
+    transparent 48%, transparent 52%, rgba(0, 0, 0, 0.75) 57.7%, rgba(0, 0, 0, 0.95) 65.4%, #000 74.7%, #000 100%);
+  --floor-glow: radial-gradient(ellipse 2.6% 75% at 9.9% 100%, rgba(255, 115, 50, 0.4), transparent 80%),
+    radial-gradient(ellipse 3% 60% at 88.5% 50%, rgba(150, 180, 205, 0.08), transparent 80%);
+}
+.fp.room-corridor.west-open .wall.south {
+  -webkit-mask-image: linear-gradient(90deg, #000 88.27%, transparent 88.27%, transparent 92.5%, #000 92.5%);
+  mask-image: linear-gradient(90deg, #000 88.27%, transparent 88.27%, transparent 92.5%, #000 92.5%);
+}
+/* 南牆是同一塊面轉 180 度，牆面的左右跟世界座標相反，所以用反方向（270deg）與鏡射的位置 */
+.fp.room-corridor .wall.north { --dark: var(--hall-dark); --glow: var(--hall-glow); }
+.fp.room-corridor .wall.south { --dark: var(--hall-dark-s); --glow: var(--hall-glow-s); }
+.fp.room-corridor .wall.north, .fp.room-corridor .wall.south {
+  background:
+    var(--dark),
+    var(--glow),
+    /* 燈光：偏黃、有點病態的光，從燈下往外散 */
+    radial-gradient(ellipse 4% 90% at 50% 0%, rgba(255, 196, 80, 0.38), transparent 75%),
+    radial-gradient(ellipse 7% 100% at 50% 30%, rgba(255, 186, 60, 0.14), transparent 80%),
+    var(--hall-paint);
+}
 .fp.room-corridor .wall.east, .fp.room-corridor .wall.west { background: #000; }
 .fp.room-corridor .floor {
   background:
-    linear-gradient(90deg, #000 0%, #000 25.3%, rgba(0, 0, 0, 0.95) 34.6%, rgba(0, 0, 0, 0.75) 42.3%, transparent 48%,
-      transparent 52%, rgba(0, 0, 0, 0.75) 57.7%, rgba(0, 0, 0, 0.95) 65.4%, #000 74.7%, #000 100%),
+    var(--floor-dark),
+    var(--floor-glow),
     radial-gradient(ellipse 3.5% 60% at 50% 50%, rgba(255, 196, 80, 0.32), transparent 80%),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0 2px, transparent 2px 84px),
     linear-gradient(#4b4238, #3a322a);
 }
 .fp.room-corridor .ceiling {
   background:
-    linear-gradient(90deg, #000 0%, #000 38%, transparent 46.5%, transparent 53.5%, #000 62%, #000 100%),
+    var(--ceil-dark),
     radial-gradient(ellipse 3% 70% at 50% 50%, rgba(255, 196, 80, 0.42), transparent 80%),
     #3a352d;
+}
+/* 螢幕正下方牆上的破洞：參差的黑洞，邊緣一圈剝落的灰泥 */
+.wall-hole {
+  border-radius: 46% 54% 40% 60% / 55% 45% 58% 42%;
+  background: radial-gradient(ellipse at 50% 45%, #000 55%, #0d0a08 70%, rgba(60, 50, 40, 0.6) 82%, transparent 90%);
+  box-shadow: 0 0 0 3px rgba(150, 140, 125, 0.35), 0 0 10px 4px rgba(40, 32, 24, 0.5);
+}
+/* 看完日記後才出現：西邊盡頭的牆與左手邊的轉角（轉進去 5 公尺的窄走道，盡頭是客廳門口，暗紅的燭光從那裡透出來），東邊的鏡子 */
+.turn-face, .turn-trim, .mirror-wall, .mirror-frame { display: none; }
+.fp.west-open .turn-face, .fp.west-open .turn-trim, .fp.west-open .mirror-wall, .fp.west-open .mirror-frame { display: block; }
+/* 轉角裡的光只從客廳門口來：蠟燭點在低處，離門口越近、越靠近地面越亮，轉角口外面的那段牆只沾到一點；燭火一起微微晃 */
+.turn-face {
+  background: var(--turn-dark), linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.12) 65%, transparent), var(--turn-glow), var(--hall-paint);
+  animation: candle-flicker 2.3s ease-in-out infinite;
+}
+/* 盡頭的牆一路延伸成走道的左牆（共 7.2 公尺）：0% 是南端（客廳門口旁），69.4% 是轉角口，100% 是北牆角 */
+.turn-end {
+  --turn-dark: linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.52) 14%, rgba(0, 0, 0, 0.66) 32%,
+    rgba(0, 0, 0, 0.76) 52%, rgba(0, 0, 0, 0.84) 69.4%, rgba(0, 0, 0, 0.91) 75%, rgba(0, 0, 0, 0.95) 85%, rgba(0, 0, 0, 0.97) 100%);
+  --turn-glow: radial-gradient(ellipse 18% 85% at 3% 95%, rgba(255, 110, 50, 0.42), transparent 75%);
+}
+/* 走道的右牆（5 公尺）：0% 是轉角口，100% 是客廳門口旁 */
+.turn-side {
+  --turn-dark: linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0.7) 35%, rgba(0, 0, 0, 0.54) 75%, rgba(0, 0, 0, 0.42) 100%);
+  --turn-glow: radial-gradient(ellipse 26% 85% at 97% 95%, rgba(255, 110, 50, 0.42), transparent 75%);
+}
+/* 底端有門口的牆：光從門後來，牆面本身是背光的 */
+.turn-far {
+  --turn-dark: linear-gradient(rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.6));
+  --turn-glow: linear-gradient(transparent, transparent);
+}
+.turn-floor {
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.55) 60%, rgba(0, 0, 0, 0.28)),
+    radial-gradient(ellipse 60% 30% at 50% 100%, rgba(255, 110, 50, 0.4), transparent 80%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0 2px, transparent 2px 84px),
+    linear-gradient(#4b4238, #3a322a);
+}
+.turn-ceil { background: linear-gradient(rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.92)), #3a352d; }
+/* 客廳的門口：沒有門板，深色木頭門框，裡面是暗紅的燭光 */
+.corner-door {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 120px;
+  height: 294px;
+  margin-left: -60px;
+  background:
+    radial-gradient(ellipse 70% 45% at 45% 92%, rgba(255, 150, 70, 0.55), transparent 80%),
+    radial-gradient(ellipse at 45% 75%, rgba(170, 52, 18, 0.7), rgba(90, 20, 8, 0.6) 45%, #0a0403 88%);
+  box-shadow: inset 0 0 0 8px #1e120a, inset 0 0 0 10px rgba(0, 0, 0, 0.5), 0 0 40px 10px rgba(255, 110, 50, 0.16);
+}
+@keyframes candle-flicker {
+  0%, 100% { filter: brightness(1); }
+  30% { filter: brightness(0.82); }
+  55% { filter: brightness(1.08); }
+  75% { filter: brightness(0.9); }
+}
+/* 東邊盡頭：深色的牆上掛著一面寬鏡子，鏡面是一片黑，照不出人；正對靜止 4 秒會浮現超音波照片 */
+.mirror-wall { background: linear-gradient(#15130f, #080706); }
+.mirror-frame {
+  border: 9px solid #2a1c12;
+  border-radius: 4px;
+  background: #1a120c;
+  box-shadow: 0 0 50px 10px rgba(130, 160, 185, 0.14), inset 0 0 0 1px rgba(160, 130, 90, 0.35);
+}
+.mirror-glass {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(115deg, rgba(190, 210, 222, 0.12), transparent 32%, rgba(190, 210, 222, 0.05) 55%, transparent 72%),
+    radial-gradient(ellipse at 50% 40%, #0b1014, #030506 80%);
+}
+.mirror-ghost {
+  position: absolute;
+  inset: 9% 8%;
+  background: url("/assets/images/ultrasound_twins.png") center / contain no-repeat;
+  filter: sepia(0.35) brightness(0.8) contrast(1.1);
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%);
+  opacity: 0;
+}
+.fp.mirror-reveal .mirror-ghost { opacity: 0.9; transition: opacity 1s ease-in; }
+/* 破洞裡摸到蜘蛛網：整個畫面抖一下 */
+.fp.shake { animation: web-shake 0.45s linear; }
+@keyframes web-shake {
+  20% { translate: -6px 2px; }
+  40% { translate: 5px -3px; }
+  60% { translate: -4px 1px; }
+  80% { translate: 3px 0; }
 }
 /* 門和踢腳板不吃牆上的漸層，在走廊裡直接壓暗，不然會在黑暗裡浮出來 */
 .fp.room-corridor .trim { background: #0c0a08; }
@@ -1351,32 +1487,40 @@
 .pillow { background: #d5c7b4; }
 .nightstand, .desk, .bookcase, .chair { background: linear-gradient(#5a3e2c, #2c1c12); }
 .nightstand.top, .desk.top, .chair.top { background: linear-gradient(#6b4b34, #3a2818); }
-/* 床頭櫃抽屜：拉出來時看得到裡面是空的；把手下掛著三位數密碼鎖（三條亮的是轉輪） */
+/* 床頭櫃抽屜：拉出來時看得到裡面是空的；兩側各一顆木頭拉鈕，正中間的搭扣掛著密碼鎖 */
 .drawer { background: #3a281a; }
 .drawer.top { background: #0b0806; box-shadow: inset 0 0 0 3px #4a3322; }
 .drawer.west { background: linear-gradient(#6b4b34, #4a3322); box-shadow: inset 0 0 0 2px #2c1c12; }
-.drawer.west::after {
+.drawer.west::before, .drawer.west::after {
   content: "";
   position: absolute;
-  left: 50%;
-  top: 4px;
-  width: 16px;
-  height: 3px;
-  margin-left: -8px;
-  border-radius: 2px;
-  background: #b8a07a;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #8a6a4a, #4a3220 62%, #2a1a0e);
+  box-shadow: 0 0.6px 0.8px rgba(0, 0, 0, 0.6);
 }
-.drawer-lock {
+.drawer.west::before { left: 20%; }
+.drawer.west::after { left: 80%; }
+/* 密碼掛鎖（space.js 的 padlock）：圖 40×84，約 2 毫米一格；搭扣的縫對在門片的邊上 */
+.padlock {
   position: absolute;
   left: 50%;
-  top: 11px;
-  width: 14px;
-  height: 11px;
-  margin-left: -7px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #2e2b27 0 2px, #8c8478 2px 5px, #2e2b27 5px 6px, #8c8478 6px 9px, #2e2b27 9px 10px, #8c8478 10px 13px, #2e2b27 13px);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  width: 10.6px;
+  height: 22.3px;
+  margin-left: -5.3px;
+  pointer-events: none;
 }
+.padlock svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0.5px 0.4px rgba(0, 0, 0, 0.7));
+}
+.drawer-lock { top: -2.5px; }
 /* 走廊的智慧家庭螢幕：深色外框，蓋子掀開後螢幕閃著微弱的雪花 */
 .smart-panel { background: #1b1916; }
 .smart-panel.south {
@@ -1404,19 +1548,9 @@
 }
 .lid-prop { transition: rotate 0.8s cubic-bezier(0.3, 0.9, 0.3, 1); }
 .fp.lid-open .lid-prop { rotate: x 100deg; }
-.lid-lock { top: 22px; }
+/* 蓋子下緣的搭扣：鐵片鎖在蓋子上，縫裡穿出牆上的扣環，鎖掛在蓋子下面 */
+.lid-lock { top: calc(100% - 6.1px); }
 .fp.lid-open .lid-lock { display: none; }
-.drawer-lock::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: -6px;
-  width: 6px;
-  height: 6px;
-  border: 1.5px solid #9a9184;
-  border-bottom: none;
-  border-radius: 4px 4px 0 0;
-}
 .drawer-prop { transition: translate 0.6s ease; }
 .fp.drawer-open .drawer-prop { translate: -25px 0 0; }
 .fp.drawer-open .drawer-lock { display: none; }
@@ -1692,7 +1826,8 @@
   bottom: 58px;
   transform: translateX(-50%);
   margin: 0;
-  max-width: min(760px, calc(100% - 220px));
+  width: max-content;   /* 置中用 left:50% 時，不加這行瀏覽器只給一半的寬度，會太早換行 */
+  max-width: min(760px, calc(100vw - 220px));
   font-family: var(--sans);
   color: var(--bone);
   text-align: center;
@@ -1700,10 +1835,34 @@
   text-shadow: 0 2px 12px #000;
   pointer-events: none;
 }
+/* 畫面正中央的系統提示（破洞摸到什麼、媽媽說不要亂畫牆壁），幾秒後淡掉 */
+.fp-toast {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  z-index: 30;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 80px));
+  margin: 0;
+  padding: 10px 22px;
+  border: 1px solid rgba(216, 178, 76, 0.35);
+  border-radius: 4px;
+  background: rgba(8, 6, 5, 0.8);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 17px;
+  letter-spacing: 0.12em;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+.fp-toast.show { opacity: 1; }
 /* 提示只在句子之間換行（room.js 的 setPromptText 把句子、逗號分段包起來） */
-.fp-prompt .sentence { display: inline-block; }
-.fp-prompt .clause { white-space: nowrap; }
-.fp-prompt .sentence.line-end .end-mark { display: none; }
+.fp-prompt .sentence, .fp-toast .sentence { display: inline-block; }
+.fp-prompt .clause, .fp-toast .clause { white-space: nowrap; }
+.fp-prompt .sentence.line-end .end-mark, .fp-toast .sentence.line-end .end-mark { display: none; }
 .fp-hud {
   position: absolute;
   top: 16px;

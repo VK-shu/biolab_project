@@ -39,6 +39,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     beat: !!save.flags?.beat,
     diary: !!save.flags?.diary,   // 看完螢幕裡的電子日記（走廊左邊放行）
     folderHits: { ...(save.flags?.folderHits || {}) },   // 螢幕桌面上每個錯的資料夾點過幾次（同一個 3 次進隱藏壞結局）
+    holeTries: Number(save.flags?.holeTries || 0),       // 走廊牆上的破洞摸過幾次（第 3 次必定摸到全家福碎片）
     hid: !!save.flags?.hid,
     caughtCount: Number(save.flags?.caughtCount || 0),
   };
@@ -174,7 +175,17 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   zoomInBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zoom + 0.2); });
   zoomResetBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(1); });
 
-  root.replaceChildren(view, omen, gazeDot, cross, prompt, task, act, sheet, sig, hud, panel, zoomBar);
+  // 畫面正中央的系統提示（例如破洞摸到什麼、媽媽說不要亂畫牆壁），幾秒後自己淡掉
+  const toast = document.createElement("p");
+  toast.className = "fp-toast";
+  let toastTimer = null;
+  function showToast(text, ms = 2800) {
+    setPromptText(toast, text);   // 跟下方提示一樣只在句子之間換行、行尾不加句點
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), ms);
+  }
+  root.replaceChildren(view, omen, gazeDot, cross, prompt, task, act, sheet, sig, hud, panel, zoomBar, toast);
 
   const pose = {
     x: save.x ?? spec.arrive.x,
@@ -182,12 +193,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     yaw: save.yaw ?? spec.arrive.yaw,
     pitch: save.pitch ?? spec.arrive.pitch,
   };
-  // 可以走動的範圍：預設是房間內緣；長條形的房間用 meta.hx／hz，關卡也可以用 walkBounds(flags) 再收窄
-  // （例如走廊兩端的鬼打牆，條件達成前走不過去）。
+  // 可以走動的範圍：預設是房間內緣；長條形的房間用 meta.hx／hz，關卡也可以用 walkBounds(flags, pose) 再收窄
+  // （例如走廊兩端的鬼打牆，條件達成前走不過去；走廊盡頭的轉角則依現在的位置給不同的範圍）。
   const hx = spec.hx ?? HALF;
   const hz = spec.hz ?? HALF;
   function bounds() {
-    const b = level.walkBounds?.(flags) || {};
+    const b = level.walkBounds?.(flags, pose) || {};
     return {
       minX: b.minX ?? -(hx - WALL),
       maxX: b.maxX ?? hx - WALL,
@@ -252,6 +263,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
 
   const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, lidDigits: [0, 0, 0] };
   let lampWasOff = false;   // 走廊頂燈上一幀是不是熄的（每熄一次喀一聲）
+  const mirrorLook = { yaw: pose.yaw, pitch: pose.pitch };   // 上一幀的視線，用來判斷盯著鏡子時有沒有在轉頭
   let sheetKind = "";
   // 模擬器一開始預設是專注，玩家還沒按 F／R 之前不算專注或放鬆。
   let askedFocus = !source?.sim?.eeg;
@@ -310,7 +322,21 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const nz = clamp(wantZ, lim.minZ, lim.maxZ);
     // 頂到邊界時記一下，關卡可以據此顯示提示（走廊：黑暗擋住去路）
     mood.bump = nx !== wantX || nz !== wantZ ? 1.8 : Math.max(0, (mood.bump || 0) - dt);
+    mood.bumpX = nx !== wantX ? 1.8 : Math.max(0, (mood.bumpX || 0) - dt);   // 只算東西向（走廊兩端的黑暗）
     mood.age = (mood.age || 0) + dt;   // 進這個房間多久了（剛進來時的提示用）
+    // 走廊的鏡子：正對鏡子、身體沒在走、視線也沒在轉，累積 4 秒就浮現超音波照片（一離開或一動就重算）；
+    // 照片消失後繼續盯著，再 4 秒又會浮現
+    if (roomId === "corridor" && !frozen) {
+      const still = !up && !side && Math.abs(pose.yaw - mirrorLook.yaw) < 0.003 && Math.abs(pose.pitch - mirrorLook.pitch) < 0.003;
+      if (rhythm.facingMirror(pose, flags) && still) {
+        mood.mirrorStill = (mood.mirrorStill || 0) + dt;
+        if (mood.mirrorStill >= rhythm.MIRROR_STARE_S) revealMirror();
+      } else {
+        mood.mirrorStill = 0;
+      }
+      mirrorLook.yaw = pose.yaw;
+      mirrorLook.pitch = pose.pitch;
+    }
     if (!hits(nx, pose.z, spec.solids)) pose.x = nx;
     if (!hits(pose.x, nz, spec.solids)) pose.z = nz;
     world.style.transform = `translateZ(${persp}px) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, ${EYE * M}px, ${-pose.z * M}px)`;
@@ -320,7 +346,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const sense = readSense(source, askedFocus, menuOpen || overlayBusy, sigState);
     const { focusing, relaxing, gripping } = sense;
     const target = roomId === "bedroom" ? bedroom.target(pose, flags, gaze)
-      : roomId === "corridor" ? rhythm.target(pose) : "";
+      : roomId === "corridor" ? rhythm.target(pose, flags) : "";
     let changed = false;
 
     if (roomId === "bedroom" && !sheetKind) {
@@ -423,6 +449,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         south: throughDoor && facing.south && pose.z > hz - 1.05,
         west: gaze.west && pose.x < edge.minX + 0.4,
         east: gaze.east && pose.x > edge.maxX - 0.4,
+        ...level.atExit?.(pose, flags),   // 關卡自己定的出口（走廊盡頭的轉角）
       };
       const exit = spec.exits.find((item) => atExit[item.dir]);
       if (exit) {
@@ -455,6 +482,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.classList.toggle("cloth-lifted", roomId === "bedroom" && flags.photo);
     // 走廊：蓋子掀開；頂燈用閃法打出蓋子的密碼，熄的時候整條走廊跟著黑，每熄一下有很輕的喀聲
     view.classList.toggle("lid-open", roomId === "corridor" && flags.lid);
+    view.classList.toggle("west-open", roomId === "corridor" && flags.diary);   // 看完日記：西邊散開、東邊出現鏡子
     const lampOff = roomId === "corridor" && rhythm.lampOff(mood.age || 0, flags);
     view.classList.toggle("lamp-off", lampOff);
     if (lampOff && !lampWasOff) tone(95, 0.05, "square", 0.025);
@@ -480,7 +508,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
 
     let line = "";
     if (roomId === "bedroom") line = bedroom.line(flags, mood, target, focusing, source);
-    else if (roomId === "corridor") line = rhythm.line(flags, mood, target);
+    else if (roomId === "corridor") line = rhythm.line(flags, mood, target, clues.has("pencil"));
     else if (roomId === "parlor") line = chase.line(flags, mood, relaxing, [...clues]);
     else line = gate.line([...clues]);
 
@@ -490,6 +518,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       if (target === "panel" && !flags.lid) actLabel = "查看螢幕的蓋子";
       else if (target === "panel" && !flags.beat) actLabel = "觸碰螢幕";
       else if (target === "panel") actLabel = "使用螢幕";
+      else if (target === "hole") actLabel = "伸手進洞裡摸";
+      else if (target === "wall" && clues.has("pencil")) actLabel = "用鉛筆在牆上畫";
     } else if (roomId === "parlor" && flags.hid) {
       if (!clues.has("photo_shard_1")) actLabel = "撿取全家福碎片（一）";
       else if (!clues.has("photo_shard_2")) actLabel = "撿取全家福碎片（二）";
@@ -896,9 +926,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     collectClue("green_charm");
     snapshot();
     chime();
-    announced = "";
-    setPromptText(prompt, "綠色符紙收進背包了。");
-    renderDrawer();
+    renderDrawer();   // 抽屜畫面會改成「綠色符紙已經在背包裡」，不另外跳提示
   }
   function renderDrawer() {
     if (flags.drawer || flags.charm) {
@@ -1153,6 +1181,53 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       sting();
     }
   }
+  // 走廊牆上的破洞：伸手進去摸，窸窸窣窣一會兒才知道摸到什麼（機率見 02_rhythm 的 holeOutcome）。
+  // 第三次必定摸到全家福碎片：馬上收進背包，再打開碎片的說明。
+  function reachHole() {
+    if (mood.reaching) return;
+    mood.reaching = true;
+    tone(140, 0.12, "triangle", 0.03);
+    setTimeout(() => tone(110, 0.15, "triangle", 0.03), 180);
+    setTimeout(() => tone(160, 0.1, "triangle", 0.025), 380);
+    setTimeout(() => {
+      mood.reaching = false;
+      if (!running) return;
+      flags.holeTries += 1;
+      const got = rhythm.holeOutcome(flags.holeTries, { hasCoins: clues.has("coins"), hasShard: clues.has("photo_shard_dad") });
+      if (got.kind === "coins") {
+        collectClue("coins");
+        tone(2400, 0.08, "triangle", 0.03);
+        setTimeout(() => tone(2900, 0.1, "triangle", 0.025), 90);
+      }
+      if (got.kind === "web") {
+        view.classList.remove("shake");
+        void view.offsetWidth;
+        view.classList.add("shake");
+      }
+      if (got.kind === "shard") {
+        collectClue("photo_shard_dad");
+        chime();
+        showToast(got.text, 900);
+        setTimeout(() => { if (running && !sheetKind && !overlayBusy) openClueDetail("photo_shard_dad"); }, 900);
+      } else {
+        showToast(got.text);
+      }
+      snapshot();
+    }, 700);
+  }
+  // 拿鉛筆畫走廊的白牆：沙沙兩聲，什麼也沒畫上去
+  function scribble() {
+    tone(3200, 0.04, "square", 0.012);
+    setTimeout(() => tone(2900, 0.05, "square", 0.012), 70);
+    showToast("媽媽說不要亂畫牆壁。");
+  }
+  // 鏡子浮現雙胞胎的超音波照片：約 1 秒慢慢浮現、停 2 秒，然後一下子消失；繼續盯著，再 4 秒又會出現
+  function revealMirror() {
+    mood.mirrorStill = -rhythm.MIRROR_SHOW_S;   // 照片在的這 3 秒不算，消失後再從 0 累積
+    view.classList.add("mirror-reveal");
+    rhythm.playUltrasoundBeat(3.2);
+    setTimeout(() => view.classList.remove("mirror-reveal"), rhythm.MIRROR_SHOW_S * 1000);
+  }
   // 門邊的電燈開關：喀喀兩聲，燈不會亮（提示文字由 bedroom.line 依 mood.switchTries 換掉）
   function flickSwitch() {
     mood.switchTries = (mood.switchTries || 0) + 1;
@@ -1310,7 +1385,9 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   act.addEventListener("click", (e) => {
     e.stopPropagation();
     if (roomId === "corridor") {
-      const spot = rhythm.target(pose);
+      const spot = rhythm.target(pose, flags);
+      if (spot === "hole") { reachHole(); return; }
+      if (spot === "wall" && clues.has("pencil")) { scribble(); return; }
       if (spot === "panel" && !flags.lid) { openSheet("lid"); return; }
       if (spot === "panel" && !flags.beat) { startRhythm(); return; }
       if (spot === "panel") { openScreenDesktop(); return; }
@@ -1417,15 +1494,24 @@ function setPromptText(el, text) {
   requestAnimationFrame(() => markLineEnds(el));
 }
 // 找出每一行最後一句，把它的句點拿掉（連寬度一起拿掉，兩行才會各自置中）。
-// 先把句點都放回來量一次換行位置，再藏行尾的，避免上一次的結果影響這一次的判斷。
+// 先把句點都放回來量一次換行位置，再藏行尾的，避免上一次的結果影響這一次的判斷；
+// 行尾後面補一個換行，免得句點拿掉後空出的寬度剛好讓下一句擠回同一行（變成兩句之間沒有句點）。
 function markLineEnds(el) {
+  el.querySelectorAll("br.line-break").forEach((br) => br.remove());
   const parts = [...el.querySelectorAll(".sentence")];
   parts.forEach((s) => s.classList.remove("line-end"));
   const ends = parts.map((s, i) => {
     const next = parts[i + 1];
     return !next || next.offsetTop > s.offsetTop + 2;
   });
-  parts.forEach((s, i) => s.classList.toggle("line-end", ends[i]));
+  parts.forEach((s, i) => {
+    s.classList.toggle("line-end", ends[i]);
+    if (ends[i] && parts[i + 1]) {
+      const br = document.createElement("br");
+      br.className = "line-break";
+      s.after(br);
+    }
+  });
 }
 
 function head(text) {
