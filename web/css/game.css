@@ -1325,14 +1325,73 @@
   background-position: top left;
   background-repeat: no-repeat;
 }
-/* 門外那片光：門關著時只從門縫下透出一點，推開之後整片亮起來 */
+/* 門外那片光（貼在門廊的底）：門關著時只從門縫下透出一點，推開之後整片亮起來。
+   光暈都在牆後面，被牆擋住，所以不會糊到門上 */
 .fp.room-altar .gate-out {
-  background: linear-gradient(180deg, #fbe8bb 0%, #f0c87d 40%, #c8912f 100%);
+  background: linear-gradient(180deg, #fff3d2 0%, #f3cf8a 42%, #cf9a3a 100%);
   opacity: calc(0.16 + var(--gate-open) * 0.84);
   box-shadow:
-    0 0 calc(24px + var(--gate-open) * 130px)
-    calc(8px + var(--gate-open) * 62px)
-    rgba(244, 208, 137, calc(0.18 + var(--gate-open) * 0.6));
+    0 0 calc(20px + var(--gate-open) * 90px)
+    calc(6px + var(--gate-open) * 40px)
+    rgba(244, 208, 137, calc(0.2 + var(--gate-open) * 0.6));
+}
+/* 門廊的內壁：比門外暗，才看得出門洞有厚度 */
+.fp.room-altar .gate-jamb {
+  background: linear-gradient(#3a2817, #1d1309);
+  filter: brightness(calc(0.5 + var(--gate-open) * 1.5));
+}
+/* 南牆的畫〈年在一起〉：舊木框、泛黃的畫布，暗房間裡只看得到大概 */
+.fp.room-altar .gate-art {
+  background: #cdbb97;
+  border: 3px solid #4a3621;
+  box-shadow: 0 0 0 1px #241a10, 0 3px 8px rgba(0, 0, 0, 0.5);
+  display: grid;
+  place-items: center;
+  padding: 2px 3px;
+}
+.fp.room-altar .gate-art svg { width: 100%; height: 100%; display: block; }
+/* 畫底下的說明牌：只有標題 */
+.fp.room-altar .gate-plaque {
+  background: #3b2d1c;
+  color: #d8c7a4;
+  border: 1px solid #1d1510;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  letter-spacing: 1px;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* 畫底下的空相框：照片不見了，只剩襯紙上印的三個字 */
+.fp.room-altar .gate-frame {
+  background: #241c13;
+  border: 3px solid #4a3621;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.8), 0 3px 7px rgba(0, 0, 0, 0.5);
+  display: grid;
+  place-items: center;
+  color: #7d6a4b;
+  font-size: 11px;
+  letter-spacing: 2px;
+  line-height: 1;
+}
+/* 背包裡看這張畫：白底才看得清楚線條 */
+.clue-image-box.clue-svg {
+  background: #e6dcc6;
+  padding: 10px 14px;
+}
+.clue-image-box.clue-svg svg { width: 100%; height: auto; display: block; }
+/* 電子鎖上的內心話提示 */
+.gate-hint {
+  color: #e2c88a;
+  font-style: italic;
+}
+/* 收尾：鏡頭推進門外的光裡，整個畫面泛白（--gate-flash 由 room.js 每幀設定） */
+.gate-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--gate-flash, 0);
+  background: radial-gradient(circle at 50% 46%, #fffdf6 0%, #fff4d6 36%, #f7d9a0 100%);
 }
 .fp.room-altar .floor {
   background:

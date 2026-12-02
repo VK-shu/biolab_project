@@ -11,6 +11,7 @@
 // 模擬：空白鍵＝握拳。
 
 import { M, box, decal, face, shell } from "../../shared/space.js";
+import { PAINTING_SVG } from "../../shared/clues.js";
 
 export const CODE_A = "5225121";
 export const CODE_B = "5683";
@@ -39,11 +40,34 @@ const WALL_H = 3 * M;                // 牆高
 const WALL_Z = -HZ * M;              // 北牆的位置
 const GAP_W = 120;                   // 門洞寬＝門寬
 const GAP_H = 281;                   // 門洞高＝門頂離地（door 的 translate(-50%, -108%) 推出來的）
+
+// 門洞再往外挖出一小段門廊，門外的光貼在門廊的底。
+// 門轉到 42° 時自由邊會掃到牆後 120 * sin(42°) ≒ 80px，門廊一定要比這個深，
+// 否則門和那片光會在 3D 空間裡交錯——瀏覽器排不出前後，就會把門蓋掉（看起來像門被光吃掉）。
+const PORCH_D = 96;                  // 門廊深度
+const PORCH_W = GAP_W + 4;           // 比門洞寬一點，多出來的兩側藏在牆後面
+export const SWING_MAX = 42;         // 門最多開幾度
 const LOCK = { x: 0.88, lift: 1.08 };                                 // 大門右側的電子鎖面板
 const CABINET = { x: HX - 0.33, z: 0.15, w: 0.5, d: 1.5, h: 0.52 };   // 東牆的鞋櫃
 const BAG = { x: HX - 0.95, z: 1.5 };                                 // 鞋櫃前的行李箱
 const HOOKS = { z: -0.6, lift: 1.45 };                                // 西牆的鑰匙掛鉤
 const BUCKET = { x: -1.25, z: -HZ + 0.45 };                           // 門邊的傘桶
+// 西牆的畫〈年在一起〉，密碼 A 就在上面。原本掛南牆，但那面牆中間是回客廳的門，
+// 門在畫面上會蓋住畫（兩者投影重疊），所以改掛側牆。西牆只有鑰匙掛鉤，位置讓得開。
+// 由上往下：畫、說明牌、空相框
+const ART = { z: 0.8, w: 0.92, h: 0.54, lift: 1.4 };
+const PLAQUE = { w: 0.34, h: 0.1, lift: 1.29 };
+const EMPTY = { w: 0.42, h: 0.34, lift: 0.88 };
+
+// 把密碼 A 反過來寫。有三片碎片的玩家第二次輸錯又剛好按這組，代表他已經想到「反轉」、
+// 只差沒把數字轉成字母，這時給一句內心話推一把。
+export const REVERSED = "1215225";
+export const REVERSE_HINT = "「母字現」……？只是要顯示出字嗎？";
+
+export function hintFor(tried, fails, clueIds = []) {
+  if (tried !== REVERSED || fails !== 2) return "";
+  return SHARDS.every((id) => clueIds.includes(id)) ? REVERSE_HINT : "";
+}
 
 // 門外的回應。輸錯密碼時依次數往下取，第三次就是壞結局。
 export const OUTSIDE = [
@@ -77,6 +101,23 @@ const SEALS = [
   [8, 52, 6], [44, 55, -3], [28, 75, 2], [62, 71, 7],
 ];
 
+/** 門洞外的門廊：底是門外的光，四周是內壁，讓任何角度看過去都不會穿幫。 */
+function buildPorch(world) {
+  const zBack = WALL_Z - PORCH_D;
+  const zMid = WALL_Z - PORCH_D / 2;
+  const hw = PORCH_W / 2;
+  world.append(
+    // 門外的光：門推開之後看到的那一片
+    face("gate-out", PORCH_W, GAP_H, `translate(-50%, -100%) translateZ(${zBack}px)`),
+    // 門洞的左右內壁
+    face("gate-jamb", PORCH_D, GAP_H, `translate(-50%, -100%) rotateY(90deg) translateZ(${-hw}px) translateX(${-zMid}px)`),
+    face("gate-jamb", PORCH_D, GAP_H, `translate(-50%, -100%) rotateY(-90deg) translateZ(${-hw}px) translateX(${zMid}px)`),
+    // 門洞的上緣與地檻
+    face("gate-jamb", PORCH_W, PORCH_D, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-GAP_H}px) translateY(${-zMid}px)`),
+    face("gate-jamb", PORCH_W, PORCH_D, `translate(-50%, -50%) rotateX(90deg) translateZ(0px) translateY(${zMid}px)`),
+  );
+}
+
 /** 把 shell() 的整面北牆換成左、右、門楣三塊，中間留下門洞。 */
 function carveNorthWall(world) {
   world.querySelector(".wall.north")?.remove();
@@ -94,9 +135,7 @@ export function build(world) {
   // 北牆是玄關大門，南牆通客廳。符紙直接貼在門上（shell 的 marks 是貼在牆上的，會被門擋住）
   shell(world, { southDoor: true, northDoor: true, marks: 0, hx: HX, hz: HZ });
   carveNorthWall(world);
-  // 門外的光：填滿門洞、貼在牆的外側。門關著時被門擋住，只從門縫下透出一點；
-  // 門推開之後整片露出來，亮度跟著 --gate-open 走。
-  world.append(face("gate-out", GAP_W, GAP_H, `translate(-50%, -100%) translateZ(${WALL_Z - 6}px)`));
+  buildPorch(world);
   const north = world.querySelector(".door.north");
   for (const [left, top, deg] of SEALS) {
     const seal = document.createElement("span");
@@ -140,6 +179,16 @@ export function build(world) {
   box(world, "bucket", BUCKET.x, BUCKET.z, 0.24, 0.42, 0.24);
   box(world, "brokenbrolly", BUCKET.x + 0.03, BUCKET.z, 0.03, 0.5, 0.03, 0.3);
 
+  // 南牆的畫：畫框裡是線條，底下一塊只寫標題的說明牌
+  const artX = -HX + 0.02;
+  const art = decal(world, "gate-art", artX, ART.z, ART.w, ART.h, ART.lift, "west");
+  art.querySelector(".gate-art").innerHTML = PAINTING_SVG;
+  const plaque = decal(world, "gate-plaque", artX, ART.z, PLAQUE.w, PLAQUE.h, PLAQUE.lift, "west");
+  plaque.querySelector(".gate-plaque").textContent = "年在一起";
+  // 畫底下的空相框：照片不見了，只剩框裡印著的三個字
+  const empty = decal(world, "gate-frame", artX, ART.z, EMPTY.w, EMPTY.h, EMPTY.lift, "west");
+  empty.querySelector(".gate-frame").textContent = "全家福";
+
   return {};
 }
 
@@ -151,7 +200,7 @@ export function target(pose, gaze) {
     return "gate";
   }
   if (gaze.east && pose.x > 0.5) return pose.z > 1.0 ? "luggage" : "cabinet";
-  if (gaze.west && pose.x < -0.5) return "hooks";
+  if (gaze.west && pose.x < -0.5) return pose.z > 0.2 ? "painting" : "hooks";   // 西牆：靠客廳那端是畫，靠大門那端是掛鉤
   return "";
 }
 
@@ -196,7 +245,7 @@ export function paintGate(view, green, mood) {
   view.style.setProperty("--gate-open", ratio.toFixed(3));
   const door = view.querySelector(".door.north");
   if (!door) return;
-  door.style.transform = `translate(-50%, -108%) translateZ(${DOOR_Z}px) rotateY(${ratio * 42}deg)`;
+  door.style.transform = `translate(-50%, -108%) translateZ(${DOOR_Z}px) rotateY(${ratio * SWING_MAX}deg)`;
 }
 
 export function canExit(flags, dir) {
@@ -219,10 +268,12 @@ export function line(flags, mood, spot) {
   if (spot === "luggage") return "我回家那天提進來的行李，還放在原地。拉鍊被拉開了一半。";
   if (spot === "hooks") return "掛鉤是空的。家裡的鑰匙一向掛在這裡。";
   if (spot === "bucket") return "傘桶裡只有一把折斷的傘。";
+  if (spot === "painting") return "西牆掛著一張畫，只有幾道橫線和豎線，說明牌寫著「年在一起」。底下的相框是空的，框裡只有「全家福」三個字。";
   return "玄關。大門就在正前方，門邊有一道電子鎖。身後是客廳。";
 }
 
 export function actLabel(flags, spot) {
+  if (spot === "painting") return "看這張畫";
   if (flags.green) return "";
   if (spot === "lock") return "輸入電子鎖密碼";
   return "";
@@ -304,6 +355,13 @@ export function openLock(fillSheet, ctx) {
     out.className = "sheet-note gate-outside";
     out.textContent = ctx.outside;
     bits.push(out);
+  }
+  // 想到反轉、只差沒轉成字母的玩家，推一把
+  if (ctx.hint) {
+    const h = document.createElement("p");
+    h.className = "sheet-note gate-hint";
+    h.textContent = ctx.hint;
+    bits.push(h);
   }
   fillSheet(bits, [close]);
 }

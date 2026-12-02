@@ -61,6 +61,17 @@ export const BOOKS = [
   },
 ];
 
+// 玄關南牆那張畫〈年在一起〉。七段顯示器的 5225121 緊貼著排，
+// 相鄰數字的筆畫併成同一條線（上排 2|5 之間、下排 5|2 與 1|2 之間各併一處），
+// 所以看起來只剩一堆橫豎線。標題「年在一起」＝「黏在一起」的諧音，就是解法提示。
+export const PAINTING_SVG = `<svg viewBox="0 0 416 112" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <g stroke="#2b2118" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M12 12H236M292 12H348M12 56H236M292 56H348M12 100H236M292 100H348"/>
+    <path d="M12 12V56M124 12V56M180 12V56M292 12V56M348 12V56M404 12V56"/>
+    <path d="M68 56V100M124 56V100M236 56V100M292 56V100M404 56V100"/>
+  </g>
+</svg>`;
+
 export const CLUES = [
   {
     id: "peephole_p1",
@@ -120,6 +131,14 @@ export const CLUES = [
     text: "形狀與房門上黃符相同的綠色符紙，上面寫著「开」。貼到門上與「才」字對上後，才能推開房門。",
     image: "/assets/clues/l1_charm.png",
     audio: "/assets/audio/l1_charm.mp3",
+  },
+  {
+    id: "foyer_painting",
+    level: "第四關 · 玄關",
+    title: "〈年在一起〉",
+    summary: "玄關西牆的畫，只有幾道橫線和豎線。說明牌只寫了標題，底下掛著一個空相框。",
+    text: "畫面上只有幾道橫線和豎線，一樣粗，排得整整齊齊，看不出畫的是什麼。\n\n畫框下方的說明牌上只寫了標題：年在一起。\n\n再下面掛著一個空的相框，裡面沒有照片，只有印在襯紙上的三個字：全家福。",
+    svg: PAINTING_SVG,
   },
   {
     id: "corridor_note",
@@ -202,6 +221,14 @@ export function renderClueMedia(clue) {
   const wrap = document.createElement("div");
   wrap.className = "clue-media";
   let audioEl = null;
+
+  // 直接用程式畫的線索（玄關那張畫）：沒有圖檔，SVG 就是內容
+  if (clue.svg) {
+    const frame = document.createElement("div");
+    frame.className = "clue-image-box clue-svg";
+    frame.innerHTML = clue.svg;
+    wrap.append(frame);
+  }
 
   if (clue.image) {
     const frame = document.createElement("div");

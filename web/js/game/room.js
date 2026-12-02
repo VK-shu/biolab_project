@@ -61,7 +61,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   veil.className = "veil";
   const flash = document.createElement("div");
   flash.className = "caught-flash";
-  view.append(world, veil, flash);
+  // 玄關收尾用的泛白層（其他房間的 --gate-flash 沒設過，opacity 就是 0，不影響）
+  const glare = document.createElement("div");
+  glare.className = "gate-glare";
+  view.append(world, veil, flash, glare);
   const built = level.build(world);
 
   const omen = document.createElement("p");
@@ -245,7 +248,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }));
   }
 
-  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, lidDigits: [0, 0, 0], gateEntry: "", gateShake: false, gateOutside: "" };
+  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, lidDigits: [0, 0, 0], gateEntry: "", gateShake: false, gateOutside: "", gateHint: "" };
   let lampWasOff = false;   // 走廊頂燈上一幀是不是熄的（每熄一次喀一聲）
   let sheetKind = "";
   // 模擬器一開始預設是專注，玩家還沒按 F／R 之前不算專注或放鬆。
@@ -262,6 +265,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   let nextBeat = 0;
   let rhythmSession = null;
   let overlayBusy = false;
+  // 玄關收尾：門全開之後不直接切結局，先讓鏡頭自己慢慢往門外推、畫面一路泛白
+  let outro = null;
 
   // 走廊的節奏遊戲不再一進來就自動開始：要玩家自己按「開始節奏」（之後改成點牆上的螢幕）。
   // 這一下點擊也讓瀏覽器允許播放音樂。剛踏進走廊時，身後的房門砰一聲自己鎖上。
@@ -295,7 +300,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const frozen = menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit);
+    const frozen = !!outro || menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit);
     const up = frozen ? 0 : axis(held, "w", "arrowup", "s", "arrowdown");
     const side = frozen ? 0 : axis(held, "d", "arrowright", "a", "arrowleft");
     const sin = Math.sin(pose.yaw);
@@ -310,7 +315,15 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     mood.age = (mood.age || 0) + dt;   // 進這個房間多久了（剛進來時的提示用）
     if (!hits(nx, pose.z, spec.solids)) pose.x = nx;
     if (!hits(pose.x, nz, spec.solids)) pose.z = nz;
+    // 收尾的鏡頭要穿過門口走到門外，所以放在走動與邊界夾限之後，直接覆寫 pose
+    const outroDone = outro ? tickOutro(dt) : false;
     world.style.transform = `translateZ(${persp}px) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, ${EYE * M}px, ${-pose.z * M}px)`;
+    if (outro) {
+      gate.paintGate(view, flags.green, mood);
+      if (outroDone) { const kind = outro.kind; outro = null; goEnding(kind); return; }
+      requestAnimationFrame(frame);
+      return;
+    }
 
     const facing = look(pose);
     const gaze = aim(pose);
@@ -405,11 +418,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (roomId === "altar") {
       if (!leaving && !caught && !menuOpen && !sheetKind && !overlayBusy) {
         const turn = gate.tick(mood, { dt, gripping, spot: target, green: flags.green });
-        if (turn.opened) {
-          leaving = true;
-          goEnding(gate.endingKind(flags));
-          return;
-        }
+        if (turn.opened) startOutro(gate.endingKind(flags));
       }
       gate.paintGate(view, flags.green, mood);
     }
@@ -607,6 +616,37 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     });
   }
 
+  // 玄關收尾：門全開之後，鏡頭自己慢慢往門外推、畫面一路泛白，白到底才進結局。
+  const OUTRO_S = 2.2;      // 整段多長
+  const OUTRO_Z = -3.25;    // 鏡頭最後推到哪（穿過門口、停在門外那片光前面）
+
+  function startOutro(kind) {
+    if (outro) return;
+    leaving = true;
+    outro = { t: 0, kind, x0: pose.x, z0: pose.z, yaw0: pose.yaw, pitch0: pose.pitch };
+    prompt.textContent = "";
+    // 收尾是一段過場，介面整層淡出，不然泛白之後 HUD 還浮在上面會像破圖
+    for (const el of [prompt, task, act, cross, gazeDot, omen, sig, hud, zoomBar]) {
+      el.style.transition = "opacity 0.55s ease";
+      el.style.opacity = "0";
+      el.style.pointerEvents = "none";
+    }
+  }
+
+  /** 每幀推進收尾。回傳 true 表示跑完了。 */
+  function tickOutro(dt) {
+    outro.t = Math.min(OUTRO_S, outro.t + dt);
+    const k = outro.t / OUTRO_S;
+    const ease = k * k * (3 - 2 * k);              // 慢起步、慢收尾
+    pose.x = outro.x0 * (1 - ease);                 // 一邊往前，一邊把視線擺正對著門
+    pose.z = outro.z0 + (OUTRO_Z - outro.z0) * ease;
+    pose.yaw = outro.yaw0 * (1 - ease);
+    pose.pitch = outro.pitch0 * (1 - ease);
+    mood.open = gate.PUSH_S;                        // 門維持全開
+    view.style.setProperty("--gate-flash", (ease * ease).toFixed(3));
+    return outro.t >= OUTRO_S;
+  }
+
   function goEnding(kind) {
     leaving = true;
     onEnter(snapshot({
@@ -630,6 +670,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       green: flags.green,
       shake: ui.gateShake,
       outside: ui.gateOutside,
+      hint: ui.gateHint,
       onDigit(ch) {
         ui.gateShake = false;
         if (ui.gateEntry.length >= gate.MAX_LEN) return;
@@ -651,6 +692,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
           flags.green = result.green;
           ui.gateShake = false;
           ui.gateOutside = "";
+          ui.gateHint = "";
           snapshot();
           tone(1760, 0.05, "square", 0.035);
           setTimeout(() => chime(), 130);
@@ -661,6 +703,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         flags.gateFails = (flags.gateFails || 0) + 1;
         ui.gateShake = true;
         ui.gateOutside = gate.OUTSIDE[Math.min(flags.gateFails, gate.MAX_FAILS) - 1];
+        ui.gateHint = gate.hintFor(tried, flags.gateFails, [...clues]);
         snapshot();
         sting();
         if (flags.gateFails >= gate.MAX_FAILS) {
@@ -675,6 +718,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       },
       onClose() {
         ui.gateOutside = "";
+        ui.gateHint = "";
         closeSheet();
       },
     });
@@ -1275,7 +1319,9 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       return;
     }
     if (roomId === "altar") {
-      if (!flags.green && gate.target(pose, aim(pose)) === "lock") openLock();
+      const spot = gate.target(pose, aim(pose));
+      if (spot === "painting") { openClueDetail("foyer_painting"); return; }
+      if (!flags.green && spot === "lock") openLock();
       return;
     }
     openCurrent();
