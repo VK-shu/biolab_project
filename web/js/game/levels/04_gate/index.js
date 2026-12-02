@@ -20,19 +20,25 @@ export const MAX_LEN = 8;
 // 三片全家福碎片。命名沿用現有的 photo_shard_n。
 export const SHARDS = ["photo_shard_1", "photo_shard_2", "photo_shard_3"];
 
-// 開門的判定器：握力比例到 lo 以上，連續維持 need 秒就推開。
+// 開門的判定器：和臥室「握緊把門推開」同一套——用 readSense() 的 gripping，
+// 也就是電腦端自己判定的握拳 on／off（emg_active、emg_hold_s、或超過校正過的
+// emg_on_thr），不自己訂握力比例的門檻，這樣模擬與實機都吃得到。
 // 中斷時已經累積的秒數以 DECAY 的速度往回退（和客廳的祈禱關卡一樣，
-// 避免 EMG 跳一下就把進度歸零）。A、B 兩個結局都用同一組數字。
-//
-// lo 目前還量不準：src/hub/hub.py 的 apply_profile() 把 baseline=0、mvc=100 寫死、
-// 沒讀校正檔，實機放鬆不動時握力比例就停在 0.5 左右。等那邊修好、三個人都做過
-// EMG 校正之後，再回來調這兩個數字。
-export const PUSH = { lo: 0.60, need: 2.0 };   // 用盡全力推開大門
+// 避免 EMG 跳一下就把進度歸零）。A、B 兩個結局共用。
+export const PUSH_S = 2.0;     // 握著不放這麼久，門就推開了
 export const DECAY = 0.5;
 
 const HX = 2.2;      // 東西向半寬
 const HZ = 2.8;      // 南北向半寬（大門在北牆，南邊通客廳）
 const DOOR_Z = -HZ * M + 14;
+
+// 北牆的門洞。shell() 的北牆是一整面，門往外開會穿進牆裡被擋住，
+// 所以把北牆換成左、右、門楣三塊，中間留下門的形狀（見 carveNorthWall）。
+const WALL_W = (HX * 2 + 0.4) * M;   // 北牆整面的寬（和 shell 算的一樣）
+const WALL_H = 3 * M;                // 牆高
+const WALL_Z = -HZ * M;              // 北牆的位置
+const GAP_W = 120;                   // 門洞寬＝門寬
+const GAP_H = 281;                   // 門洞高＝門頂離地（door 的 translate(-50%, -108%) 推出來的）
 const LOCK = { x: 0.88, lift: 1.08 };                                 // 大門右側的電子鎖面板
 const CABINET = { x: HX - 0.33, z: 0.15, w: 0.5, d: 1.5, h: 0.52 };   // 東牆的鞋櫃
 const BAG = { x: HX - 0.95, z: 1.5 };                                 // 鞋櫃前的行李箱
@@ -71,9 +77,26 @@ const SEALS = [
   [8, 52, 6], [44, 55, -3], [28, 75, 2], [62, 71, 7],
 ];
 
+/** 把 shell() 的整面北牆換成左、右、門楣三塊，中間留下門洞。 */
+function carveNorthWall(world) {
+  world.querySelector(".wall.north")?.remove();
+  const side = (WALL_W - GAP_W) / 2;
+  const put = (w, h, dx, dy) => face("wall north", w, h,
+    `translate(-50%, -100%) translateX(${dx}px) translateY(${dy}px) translateZ(${WALL_Z}px)`);
+  world.append(
+    put(side, WALL_H, -(GAP_W + side) / 2, 0),      // 門左邊那片牆
+    put(side, WALL_H, (GAP_W + side) / 2, 0),       // 門右邊那片牆
+    put(GAP_W, WALL_H - GAP_H, 0, -GAP_H),          // 門楣（門頂到天花板）
+  );
+}
+
 export function build(world) {
   // 北牆是玄關大門，南牆通客廳。符紙直接貼在門上（shell 的 marks 是貼在牆上的，會被門擋住）
   shell(world, { southDoor: true, northDoor: true, marks: 0, hx: HX, hz: HZ });
+  carveNorthWall(world);
+  // 門外的光：填滿門洞、貼在牆的外側。門關著時被門擋住，只從門縫下透出一點；
+  // 門推開之後整片露出來，亮度跟著 --gate-open 走。
+  world.append(face("gate-out", GAP_W, GAP_H, `translate(-50%, -100%) translateZ(${WALL_Z - 6}px)`));
   const north = world.querySelector(".door.north");
   for (const [left, top, deg] of SEALS) {
     const seal = document.createElement("span");
@@ -153,25 +176,27 @@ export function submit(entry, flags, clueIds = []) {
 
 /**
  * 每一幀：累積開門的時間。
- * level 是握力比例（0 到 1）、spot 是正在看的東西、green 是 ""／"A"／"B"。
- * 綠燈亮著、看著門、握力夠大，就一直累積；放掉就慢慢退。回傳 { opened }。
+ * gripping 是 readSense() 判定的握拳中、spot 是正在看的東西、green 是 ""／"A"／"B"。
+ * 綠燈亮著、看著門、握著拳，就一直累積；放掉就慢慢退。回傳 { opened }。
  */
-export function tick(mood, { dt, level, spot, green }) {
-  if (!green || spot !== "gate" || level < PUSH.lo) {
+export function tick(mood, { dt, gripping, spot, green }) {
+  if (!green || spot !== "gate" || !gripping) {
     mood.open = Math.max(0, (mood.open || 0) - dt * DECAY);
     return { opened: false };
   }
-  mood.open = Math.min(PUSH.need, (mood.open || 0) + dt);
-  return { opened: mood.open >= PUSH.need };
+  mood.open = Math.min(PUSH_S, (mood.open || 0) + dt);
+  return { opened: mood.open >= PUSH_S };
 }
 
-/** 門隨著握力即時開合：推得愈久，門往外開得愈大。 */
+/** 門隨著握力即時開合：推得愈久，門往外（門外那側）開得愈大。
+ *  門軸在左緣（CSS 的 transform-origin: 0 50%），rotateY 取正值自由邊才會往
+ *  鏡頭外、也就是屋外轉；取負值會變成往屋內開，那是反的。 */
 export function paintGate(view, green, mood) {
-  const ratio = green ? Math.min(1, (mood.open || 0) / PUSH.need) : 0;
+  const ratio = green ? Math.min(1, (mood.open || 0) / PUSH_S) : 0;
   view.style.setProperty("--gate-open", ratio.toFixed(3));
   const door = view.querySelector(".door.north");
   if (!door) return;
-  door.style.transform = `translate(-50%, -108%) translateZ(${DOOR_Z}px) rotateY(${-ratio * 42}deg)`;
+  door.style.transform = `translate(-50%, -108%) translateZ(${DOOR_Z}px) rotateY(${ratio * 42}deg)`;
 }
 
 export function canExit(flags, dir) {
@@ -180,7 +205,7 @@ export function canExit(flags, dir) {
 
 export function line(flags, mood, spot) {
   if (flags.green && spot === "gate") {
-    if ((mood.open || 0) > 0.05) return `推！　${mood.open.toFixed(1)} / ${PUSH.need} 秒`;
+    if ((mood.open || 0) > 0.05) return `推！　${mood.open.toFixed(1)} / ${PUSH_S} 秒`;
     return "看著門，握緊拳頭，用盡全力把它推開。";
   }
   if (flags.green) return "綠燈亮著。站到門前，握緊拳頭把門推開。";

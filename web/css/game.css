@@ -1318,7 +1318,22 @@
    從 0 推到 1：門縫的光愈來愈亮、整間玄關跟著亮起來（好結局的晨光就是這樣進來的）。 */
 .fp.room-altar { --gate-open: 0; }
 .fp.room-altar .wall { background: linear-gradient(#1a140f, #0b0806); }
-.fp.room-altar .wall.north { background: linear-gradient(#231a12, #100b08); }
+/* 北牆被挖成左、右、門楣三塊，漸層統一從天花板往下算，三塊才接得起來、看不出縫 */
+.fp.room-altar .wall.north {
+  background: linear-gradient(#231a12, #100b08);
+  background-size: 100% 420px;
+  background-position: top left;
+  background-repeat: no-repeat;
+}
+/* 門外那片光：門關著時只從門縫下透出一點，推開之後整片亮起來 */
+.fp.room-altar .gate-out {
+  background: linear-gradient(180deg, #fbe8bb 0%, #f0c87d 40%, #c8912f 100%);
+  opacity: calc(0.16 + var(--gate-open) * 0.84);
+  box-shadow:
+    0 0 calc(24px + var(--gate-open) * 130px)
+    calc(8px + var(--gate-open) * 62px)
+    rgba(244, 208, 137, calc(0.18 + var(--gate-open) * 0.6));
+}
 .fp.room-altar .floor {
   background:
     radial-gradient(circle at 50% 10%, rgba(240, 200, 116, calc(0.1 + var(--gate-open) * 0.5)), transparent 55%),

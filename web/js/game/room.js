@@ -404,7 +404,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     // A、B 兩個結局都是同一套：握力夠大並維持幾秒就把門推開。
     if (roomId === "altar") {
       if (!leaving && !caught && !menuOpen && !sheetKind && !overlayBusy) {
-        const turn = gate.tick(mood, { dt, level: sense.level, spot: target, green: flags.green });
+        const turn = gate.tick(mood, { dt, gripping, spot: target, green: flags.green });
         if (turn.opened) {
           leaving = true;
           goEnding(gate.endingKind(flags));
@@ -541,7 +541,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (sheetKind === "stand" || sheetKind === "drawer") prog = mood.dial;
     else if (need.emg && target === "door") prog = mood.push;
     else if (roomId === "parlor" && mood.pray > 0) prog = mood.pray / chase.PRAY_S;
-    else if (roomId === "altar" && flags.green && mood.open > 0) prog = mood.open / gate.PUSH.need;
+    else if (roomId === "altar" && flags.green && mood.open > 0) prog = mood.open / gate.PUSH_S;
     task.hidden = prog == null || prog < 0.02;
     if (prog != null) taskFill.style.width = `${Math.round(prog * 100)}%`;
   }
