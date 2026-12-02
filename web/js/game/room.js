@@ -1012,7 +1012,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     tone(320, 0.4, "sine", 0.015);
     showToast(chase.TOUCH_TEXT.light);
   }
-  // 客廳神明桌的抽屜：左邊放著爸爸的便條；右邊拉不開（之後放解玄關密碼的謎題，待設計）
+  // 客廳神明桌的抽屜：左邊放著爸爸的便條；右邊拉不開（要放什麼待討論、待設計，見 docs/UI待辦與素材清單.md）
   function renderAltarDrawer() {
     const read = () => openClueDetail("father_note", false, () => openSheet("altarDrawer"), "返回抽屜");
     fillSheet(
