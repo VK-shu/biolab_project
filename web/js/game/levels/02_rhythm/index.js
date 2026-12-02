@@ -188,7 +188,7 @@ export function target(pose, flags = {}) {
   const south = Math.abs(wrap(yaw - Math.PI)) < 0.75;
   if (north && Math.abs(pose.x) < 1.0) return pose.pitch < -0.3 ? "hole" : "panel";
   if (flags.diary && pose.x > MIRROR_X - 3 && Math.abs(wrap(yaw - Math.PI / 2)) < 0.6) return "mirror";
-  if (flags.diary && pose.z > HZ - PAD + 0.01) return "passage";
+  if (flags.diary && pose.z > HZ - PAD + 0.01) return Math.abs(wrap(yaw - Math.PI)) < 1.2 ? "passage" : "passage-back";
   if (flags.diary && pose.x < END_X + 2.5 && Math.abs(wrap(yaw + Math.PI / 2)) < 0.9) return "corner";
   if ((north || south) && Math.abs(pose.x) < 4) return "wall";
   return "";
@@ -222,6 +222,7 @@ export function line(flags, mood, spot = "", hasPencil = false) {
   if (spot === "hole") return "螢幕正下方的牆上破了一個拳頭大的洞，裡面黑漆漆的。";
   if (spot === "wall") return hasPencil ? "斑駁的白色油漆牆。口袋裡的鉛筆好像可以在上面畫點什麼。" : "斑駁的白色油漆牆。";
   if (spot === "passage") return "窄窄的走道盡頭是客廳的門口，暗紅的燭光一晃一晃的。";
+  if (spot === "passage-back") return "前面是回走廊的轉角，身後是客廳的燭光。";
   if (spot === "corner") return "走廊到底了。燭光是從左手邊的轉角透出來的。";
   if (flags.diary) return "左邊盡頭的轉角透出微弱的燭光。另一頭的黑暗裡好像多了什麼。";
   if (flags.beat) return spot === "panel" ? "螢幕解鎖了，桌面上只有三個資料夾。" : "螢幕解鎖了。";

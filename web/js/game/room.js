@@ -42,6 +42,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     holeTries: Number(save.flags?.holeTries || 0),       // 走廊牆上的破洞摸過幾次（第 3 次必定摸到全家福碎片）
     hid: !!save.flags?.hid,
     caughtCount: Number(save.flags?.caughtCount || 0),
+    shade: !!save.flags?.shade,   // 客廳：第一次進門時站在中央的黑影已經散掉了
   };
   const clues = new Set(Array.isArray(save.clues) ? save.clues : []);
   let activeMedia = null;
@@ -132,7 +133,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   if (source?.sim?.emg) emgMeter.name.textContent = "握力 空白";
   const blinkTag = document.createElement("p");
   blinkTag.className = "sig-blink";
-  blinkTag.textContent = roomId === "parlor" ? `眨眼：0 / ${chase.BLINK_LIMIT}` : "眨眼：待機";
+  blinkTag.textContent = "眨眼：待機";
   const sigHint = document.createElement("p");
   sigHint.className = "sig-hint";
   const hasSim = !!(source?.sim?.eeg || source?.sim?.emg);
@@ -231,6 +232,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     rhythm: flags.beat ? "done" : "",
     caught: false,
     passed: flags.hid,
+    shade: roomId === "parlor" && !flags.shade ? "show" : "",   // 客廳門口的黑影：show → gone
+    kneel: "",                                                   // 客廳跪墊：scratch（沙沙聲）→ chase（黑影浮現）
   };
   const DIAL_CONFIRM_S = 5.0;
   const sigState = { emg: false, p: null };
@@ -255,9 +258,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         tone(660, 0.06, "sine", 0.03);
         return;
       }
-      if (roomId !== "parlor" || sheetKind || caught || flags.hid) return;
+      if (roomId !== "parlor") return;
+      if (mood.shade === "show") { vanishShade(); return; }
+      if (mood.kneel !== "chase" || sheetKind || caught || flags.hid) return;
       if (chase.onBlink(mood).caught) killedByBlinks();
-      else chase.paintMonster(built.monster, mood.threat, flags.hid);
+      else chase.paintMonster(built.monster, mood.threat, true);
     }));
   }
 
@@ -310,7 +315,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const frozen = menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit);
+    const frozen = menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit) || !!mood.kneel;
     const up = frozen ? 0 : axis(held, "w", "arrowup", "s", "arrowdown");
     const side = frozen ? 0 : axis(held, "d", "arrowright", "a", "arrowleft");
     const sin = Math.sin(pose.yaw);
@@ -339,14 +344,20 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }
     if (!hits(nx, pose.z, spec.solids)) pose.x = nx;
     if (!hits(pose.x, nz, spec.solids)) pose.z = nz;
-    world.style.transform = `translateZ(${persp}px) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, ${EYE * M}px, ${-pose.z * M}px)`;
+    if (mood.pitchTo != null) {   // 客廳：黑影浮現時「抬頭一看」，視線慢慢抬上去
+      pose.pitch += (mood.pitchTo - pose.pitch) * Math.min(1, dt * 3.5);
+      if (Math.abs(mood.pitchTo - pose.pitch) < 0.01) mood.pitchTo = null;
+    }
+    const eye = mood.kneel ? chase.KNEEL_EYE : EYE;   // 客廳跪在跪墊上時眼睛比較低
+    world.style.transform = `translateZ(${persp}px) rotateX(${pose.pitch}rad) rotateY(${pose.yaw}rad) translate3d(${-pose.x * M}px, ${eye * M}px, ${-pose.z * M}px)`;
 
     const facing = look(pose);
     const gaze = aim(pose);
     const sense = readSense(source, askedFocus, menuOpen || overlayBusy, sigState);
     const { focusing, relaxing, gripping } = sense;
     const target = roomId === "bedroom" ? bedroom.target(pose, flags, gaze)
-      : roomId === "corridor" ? rhythm.target(pose, flags) : "";
+      : roomId === "corridor" ? rhythm.target(pose, flags)
+        : roomId === "parlor" ? chase.target(pose, flags, mood) : "";
     let changed = false;
 
     if (roomId === "bedroom" && !sheetKind) {
@@ -419,7 +430,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }
 
     if (roomId === "parlor") {
-      if (!flags.hid && !caught && !overlayBusy) {
+      if (mood.kneel === "chase" && !flags.hid && !caught && !overlayBusy) {
         const result = chase.tick(mood, {
           dt,
           relaxing,
@@ -427,6 +438,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         });
         if (result.passed) {
           flags.hid = true;
+          mood.kneel = "";
+          pose.pitch = 0;   // 站起來，視線回到前方
           changed = true;
           chime();
         }
@@ -435,7 +448,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
           nextBeat = now + (mood.threat > 0.7 ? 420 : 780);
         }
       }
-      chase.paintMonster(built.monster, mood.threat, flags.hid);
+      chase.paintMonster(built.monster, mood.threat, mood.kneel === "chase" && !flags.hid);
     }
 
     paint(facing, focusing, relaxing, target, gripping, sense);
@@ -460,7 +473,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
             const kind = hasGoodEndingClues([...clues]) ? "good" : "normal";
             onEnter(snapshot({ roomId: "ending", ending: kind }));
           } else {
-            const next = (LEVELS[exit.to] || LEVELS.bedroom).meta.arrive;
+            const next = exit.at || (LEVELS[exit.to] || LEVELS.bedroom).meta.arrive;
             onEnter(snapshot({ roomId: exit.to, ...next }));
           }
           return;
@@ -509,7 +522,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     let line = "";
     if (roomId === "bedroom") line = bedroom.line(flags, mood, target, focusing, source);
     else if (roomId === "corridor") line = rhythm.line(flags, mood, target, clues.has("pencil"));
-    else if (roomId === "parlor") line = chase.line(flags, mood, relaxing, [...clues]);
+    else if (roomId === "parlor") line = chase.line(flags, mood, target, relaxing, [...clues]);
     else line = gate.line([...clues]);
 
     let actLabel = "";
@@ -520,9 +533,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       else if (target === "panel") actLabel = "使用螢幕";
       else if (target === "hole") actLabel = "伸手進洞裡摸";
       else if (target === "wall" && clues.has("pencil")) actLabel = "用鉛筆在牆上畫";
-    } else if (roomId === "parlor" && flags.hid) {
-      if (!clues.has("photo_shard_1")) actLabel = "撿取全家福碎片（一）";
-      else if (!clues.has("photo_shard_2")) actLabel = "撿取全家福碎片（二）";
+    } else if (roomId === "parlor") {
+      if (flags.hid && !clues.has("photo_shard_1")) actLabel = "撿取全家福碎片（一）";
+      else if (flags.hid && !clues.has("photo_shard_2")) actLabel = "撿取全家福碎片（二）";
+      else actLabel = chase.actLabel(flags, target, { hasIncense: clues.has("incense") });
     } else if (roomId === "altar") {
       actLabel = "檢視玄關大門";
     }
@@ -553,11 +567,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (live.relaxing) eegMeter.name.textContent = source?.sim?.eeg ? "放鬆中 R" : "放鬆中";
     else eegMeter.name.textContent = source?.sim?.eeg ? "腦波 F/R" : "腦波";
     if (roomId === "parlor") {
-      blinkTag.textContent = flags.hid ? "眨眼：已安全" : `眨眼：${mood.blinks} / ${chase.BLINK_LIMIT}`;
+      blinkTag.textContent = mood.kneel === "chase" && !flags.hid ? `眨眼：${mood.blinks} / ${chase.BLINK_LIMIT}` : "眨眼：待機";
     }
     const need = roomId === "bedroom" ? bedroom.senseNeed(flags, sheetKind, target, mood.peek)
       : roomId === "corridor" ? rhythm.senseNeed(flags, mood)
-        : roomId === "parlor" ? chase.senseNeed(flags)
+        : roomId === "parlor" ? chase.senseNeed(flags, mood)
           : gate.senseNeed();
     sig.classList.toggle("need-eeg", !!need.eeg);
     sig.classList.toggle("need-emg", !!need.emg);
@@ -577,6 +591,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     flags.caughtCount = (flags.caughtCount || 0) + 1;
     caught = true;
     mood.caught = true;
+    mood.kneel = "";
     pose.x = spec.arrive.x;
     pose.z = spec.arrive.z;
     pose.yaw = spec.arrive.yaw;
@@ -702,8 +717,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       onBack() {
         closeSheet();
         leaving = true;
-        const next = chase.meta.arrive;
-        onEnter(snapshot({ roomId: "parlor", ...next }));
+        onEnter(snapshot({ roomId: "parlor", ...chase.FROM_GATE }));
       },
     });
   }
@@ -1221,6 +1235,36 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     setTimeout(() => tone(2900, 0.05, "square", 0.012), 70);
     showToast("媽媽說不要亂畫牆壁。");
   }
+  // 客廳門口的黑影：眨眼或站 SHADE_S 秒後像煙一樣散掉，只散一次
+  function vanishShade() {
+    if (mood.shade !== "show") return;
+    mood.shade = "gone";
+    mood.age = 0;   // 散掉之後那句「只留下線香和霉味」從這裡開始算
+    built.shade?.classList.add("vanish");
+    setTimeout(() => built.shade?.classList.add("gone"), 1800);
+    flags.shade = true;
+    snapshot();
+    tone(110, 0.5, "sine", 0.03);
+  }
+  // 跪墊：跪下、面向神明桌，四周沙沙作響，接著黑影從牌位後面浮出來，開始追擊
+  function kneelDown() {
+    if (mood.kneel || flags.hid) return;
+    Object.assign(pose, chase.KNEEL);
+    mood.kneel = "scratch";
+    mood.blinks = 0;
+    mood.threat = 0;
+    mood.pray = 0;
+    mood.passed = false;
+    announced = "";
+    chase.playScratch();
+    setTimeout(() => {
+      if (!running || mood.kneel !== "scratch") return;
+      mood.kneel = "chase";
+      mood.pitchTo = chase.LOOK_UP;
+      announced = "";
+      sting();
+    }, chase.SCRATCH_S * 1000);
+  }
   // 鏡子浮現雙胞胎的超音波照片：約 1 秒慢慢浮現、停 2 秒，然後一下子消失；繼續盯著，再 4 秒又會出現
   function revealMirror() {
     mood.mirrorStill = -rhythm.MIRROR_SHOW_S;   // 照片在的這 3 秒不算，消失後再從 0 累積
@@ -1393,9 +1437,19 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       if (spot === "panel") { openScreenDesktop(); return; }
       return;
     }
-    if (roomId === "parlor" && flags.hid) {
-      if (!clues.has("photo_shard_1")) { openClueDetail("photo_shard_1"); return; }
-      if (!clues.has("photo_shard_2")) { openClueDetail("photo_shard_2"); return; }
+    if (roomId === "parlor") {
+      if (flags.hid && !clues.has("photo_shard_1")) { openClueDetail("photo_shard_1"); return; }
+      if (flags.hid && !clues.has("photo_shard_2")) { openClueDetail("photo_shard_2"); return; }
+      const spot = chase.target(pose, flags, mood);
+      if (spot === "cushion" && !flags.hid) { kneelDown(); return; }
+      if (spot === "altar" && !clues.has("incense")) {
+        collectClue("incense");
+        snapshot();
+        tone(900, 0.05, "triangle", 0.02);
+        showToast(chase.TOUCH_TEXT.incense);
+        return;
+      }
+      if (chase.TOUCH_TEXT[spot]) showToast(chase.TOUCH_TEXT[spot], 3600);
       return;
     }
     if (roomId === "altar") {
@@ -1444,7 +1498,20 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   resumeBtn.addEventListener("click", () => setMenu(false));
   leaveBtn.addEventListener("click", () => { snapshot(); onLeave(); });
   view.focus();
-  if (roomId === "parlor") chase.paintMonster(built.monster, mood.threat, flags.hid);
+  if (roomId === "parlor") {
+    chase.paintMonster(built.monster, 0, false);
+    built.shade?.classList.toggle("show", mood.shade === "show");
+    // 門口的黑影：站一下子就自己散掉（用實際的時間，不受畫面更新快慢影響）
+    if (mood.shade === "show") {
+      // 一進門：低沉、互相打架的兩個音，加一絲很高的耳鳴
+      tone(55, 1.3, "sawtooth", 0.05);
+      tone(58.3, 1.3, "sawtooth", 0.04);
+      tone(1760, 0.7, "sine", 0.006);
+      view.classList.add("shade-dip");   // 燭光一起暗一下
+      setTimeout(() => view.classList.remove("shade-dip"), 260);
+      setTimeout(() => { if (running) vanishShade(); }, chase.SHADE_S * 1000);
+    }
+  }
   paint(look(pose), false, false, "", false);
   requestAnimationFrame(frame);
 
