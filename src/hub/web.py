@@ -148,7 +148,7 @@ class Bridge:
             "sim_eeg": self._sim_eeg() is not None,
             "profile": hub.profile.name if (hub.profile.emg or hub.profile.eeg) else None,
             "latency_offset_s": hub.profile.latency.get("offset_s"),
-            "emg_on_thr": hub.clench.on_thr,                   # 即時握拳判定實際使用的門檻（固定為預設值）
+            "emg_on_thr": hub.clench.on_thr,                   # 即時握拳判定實際使用的門檻（有校正就是校正值，沒有才是預設）
             "emg_off_thr": hub.clench.off_thr,
             "rhythm_calibrated": bool(hub.rhythm_calibrated),   # 節拍關卡是否使用 EMG 校正值（否則用預設）
             "rhythm_on_thr": hub.clench_rhythm.on_thr,

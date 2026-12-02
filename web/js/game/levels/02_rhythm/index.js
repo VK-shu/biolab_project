@@ -6,6 +6,7 @@
 // 其他關卡的握拳判定（emg_*）不受影響。
 
 import { nowS } from "../../../clock.js";
+import { track } from "../../shared/volume.js";
 import { h } from "../../../ui.js";
 import { M, box, decal, face, padlock, shell, wrap } from "../../shared/space.js";
 
@@ -262,8 +263,9 @@ export function playUltrasoundBeat(seconds = 3) {
   } catch { /* 瀏覽器還沒允許出聲 */ }
 }
 
-export function senseNeed(flags, mood) {
-  return { eeg: false, emg: !flags.beat || mood.rhythm === "play" };
+// 蓋子的密碼鎖（sheetKind === "lid"）要用握拳轉數，所以打開時也要 EMG。
+export function senseNeed(flags, mood, sheetKind = "") {
+  return { eeg: false, emg: !flags.beat || mood.rhythm === "play" || (sheetKind === "lid" && !flags.lid) };
 }
 
 // 判定邏輯與 rhythm_game/web/app.js 的 Judge 相同。
@@ -686,7 +688,7 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBr
       chart = c;
       if (short) chart.cues = chart.cues.slice(0, 6);
       reshapeWindows(chart);
-      audio = new Audio(AUDIO_URL);
+      audio = track(new Audio(AUDIO_URL));
       audio.preload = "auto";
       if (introDone) start();
     })

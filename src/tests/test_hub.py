@@ -40,16 +40,17 @@ def test_hub_end_to_end_with_simulated_sources(tmp_path):
     assert [e.t for e in events] == sorted(e.t for e in events)
 
 
-def test_rhythm_detector_uses_calibration_while_general_clench_stays_fixed():
+def test_general_and_rhythm_clench_use_calibration():
     cal = {"baseline": 50.0, "mvc": 200.0, "on_thr": 0.3, "off_thr": 0.2}
     hub = SignalHub(SimEmgSource(), None, Profile(name="t", emg=cal))
-    # 一般關卡：固定 0/100 與預設門檻，不受校正影響
-    assert (hub.clench.baseline, hub.clench.mvc) == (0.0, 100.0)
-    assert (hub.clench.on_thr, hub.clench.off_thr) == (0.25, 0.15)
-    # 節拍關卡：用校正的基準與門檻
+    # 一般關卡：用個人校正的基準、最大握力與門檻（靜息雜訊不會再被當成握拳）
+    assert hub.emg_calibrated
+    assert (hub.clench.baseline, hub.clench.mvc) == (50.0, 200.0)
+    assert (hub.clench.on_thr, hub.clench.off_thr) == (0.3, 0.2)
+    # 節拍關卡：同一組基準，放開門檻 = 握拳門檻
     assert hub.rhythm_calibrated
     assert (hub.clench_rhythm.baseline, hub.clench_rhythm.mvc) == (50.0, 200.0)
-    assert (hub.clench_rhythm.on_thr, hub.clench_rhythm.off_thr) == (0.3, 0.3)   # 節拍的放開門檻 = 握拳門檻
+    assert (hub.clench_rhythm.on_thr, hub.clench_rhythm.off_thr) == (0.3, 0.3)
 
 
 def test_rhythm_detector_falls_back_to_defaults_without_emg_calibration():

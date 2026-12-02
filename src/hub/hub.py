@@ -111,20 +111,25 @@ class SignalHub:
         self.profile = profile
         if self.emg_source:
             self.envelope = EmgEnvelope(self.emg_source.fs)
-            # 一般關卡的握拳判定：固定預設參數，不套用校正檔。
-            self.clench = ClenchDetector(
-                baseline=0.0, mvc=100.0,
-                on_thr=DEFAULT_ON_THR, off_thr=DEFAULT_OFF_THR)
-            # 節拍關卡專用：有 EMG 校正就用校正的放鬆基準、最大握力與門檻，沒有就退回預設（同上）。
-            # 節拍的「放開」門檻與「握拳」門檻相同：只要力道掉到門檻以下，下一下出力就會被當成新的一拍。
-            # 若用一般的遲滯（放開門檻較低），連續兩拍之間沒有完全放鬆時，第二下會和第一下併成一次握拳。
+            # 一般關卡與節拍關卡共用同一組 EMG 校正：有校正就用個人的放鬆基準、最大握力與門檻，
+            # 沒有（或校正值不合理）才退回固定預設（0～100、0.25／0.15）。
+            # 原本一般關卡固定用 0～100，靜息雜訊一旦抬高就會被當成握拳。
             e = profile.emg
             base, mvc = e.get("baseline"), e.get("mvc")
-            self.rhythm_calibrated = base is not None and mvc is not None and float(mvc) > float(base)
-            if self.rhythm_calibrated:
+            self.emg_calibrated = base is not None and mvc is not None and float(mvc) > float(base)
+            if self.emg_calibrated:
+                base, mvc = float(base), float(mvc)
                 on = float(e.get("on_thr", DEFAULT_ON_THR))
-                self.clench_rhythm = ClenchDetector(
-                    baseline=float(base), mvc=float(mvc), on_thr=on, off_thr=on)
+                off = float(e.get("off_thr", on * 0.6))
+                self.clench = ClenchDetector(baseline=base, mvc=mvc, on_thr=on, off_thr=off)
+            else:
+                self.clench = ClenchDetector(
+                    baseline=0.0, mvc=100.0, on_thr=DEFAULT_ON_THR, off_thr=DEFAULT_OFF_THR)
+            # 節拍關卡：「放開」門檻與「握拳」門檻相同：只要力道掉到門檻以下，下一下出力就會被當成新的一拍。
+            # 若用一般的遲滯（放開門檻較低），連續兩拍之間沒有完全放鬆時，第二下會和第一下併成一次握拳。
+            self.rhythm_calibrated = self.emg_calibrated
+            if self.rhythm_calibrated:
+                self.clench_rhythm = ClenchDetector(baseline=base, mvc=mvc, on_thr=on, off_thr=on)
             else:
                 self.clench_rhythm = ClenchDetector(
                     baseline=0.0, mvc=100.0, on_thr=DEFAULT_ON_THR, off_thr=DEFAULT_ON_THR)
