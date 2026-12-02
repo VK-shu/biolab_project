@@ -5,6 +5,7 @@ import { writeSave } from "./save.js";
 import { FLOW, LEVELS, roomTitle as titleOf } from "./levels/registry.js";
 import * as bedroom from "./levels/01_bedroom/index.js";
 import * as rhythm from "./levels/02_rhythm/index.js";
+import * as desktop from "./levels/02_rhythm/desktop.js";
 import * as chase from "./levels/03_chase/index.js";
 import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
@@ -32,6 +33,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     lid: !!save.flags?.lid,       // 走廊螢幕的蓋子打開了
     rhythmFails: Number(save.flags?.rhythmFails || 0),   // 走廊節奏已經失敗幾次（3 次進壞結局）
     beat: !!save.flags?.beat,
+    diary: !!save.flags?.diary,   // 看完螢幕裡的電子日記（走廊左邊放行）
+    folderHits: { ...(save.flags?.folderHits || {}) },   // 螢幕桌面上每個錯的資料夾點過幾次（同一個 3 次進隱藏壞結局）
     hid: !!save.flags?.hid,
     caughtCount: Number(save.flags?.caughtCount || 0),
   };
@@ -258,6 +261,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   let audio = null;
   let nextBeat = 0;
   let rhythmSession = null;
+  let desktopSession = null;
   let overlayBusy = false;
 
   // 走廊的節奏遊戲不再一進來就自動開始：要玩家自己按「開始節奏」（之後改成點牆上的螢幕）。
@@ -470,7 +474,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (roomId === "corridor") {
       if (target === "panel" && !flags.lid) actLabel = "查看螢幕的蓋子";
       else if (target === "panel" && !flags.beat) actLabel = "觸碰螢幕";
-      else if (flags.beat && !clues.has("corridor_note")) actLabel = "查看走廊紙條";
+      else if (target === "panel") actLabel = "使用螢幕";
     } else if (roomId === "parlor" && flags.hid) {
       if (!clues.has("photo_shard_1")) actLabel = "撿取全家福碎片（一）";
       else if (!clues.has("photo_shard_2")) actLabel = "撿取全家福碎片（二）";
@@ -583,6 +587,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         snapshot();
         chime();
         announced = "";
+        openScreenDesktop();   // 螢幕解鎖，直接進中控系統桌面
       },
       onLeave() {
         overlayBusy = false;
@@ -593,6 +598,41 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       onSkip() {
         rhythmSession = null;
         quickPass();
+      },
+    });
+  }
+
+  // 走廊中控螢幕的桌面：點錯的資料夾次數記在存檔；同一個錯的點三次進隱藏壞結局；看完日記左邊放行
+  function openScreenDesktop() {
+    if (overlayBusy) return;
+    overlayBusy = true;
+    held.clear();
+    if (source?.sim?.emg) source.clenchOff();
+    announced = "";
+    desktopSession = desktop.openDesktop(root, {
+      hits: flags.folderHits,
+      diaryRead: flags.diary,
+      onWrong(name, n) {
+        flags.folderHits[name] = n;
+        snapshot();
+      },
+      onBreak() {
+        desktopSession = null;
+        overlayBusy = false;
+        leaving = true;
+        onEnter(snapshot({ roomId: "ending", ending: "bad", endingCause: "folder", loops: (save.loops || 0) + 1 }));
+      },
+      onDiary() {
+        flags.diary = true;
+        collectClue("father_ediary");
+        snapshot();
+        chime();
+        announced = "";
+      },
+      onClose() {
+        desktopSession = null;
+        overlayBusy = false;
+        announced = "";
       },
     });
   }
@@ -1097,6 +1137,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (menuOpen) setMenu(false);
     if (sheetKind) closeSheet();
     if (rhythmSession) { rhythmSession.stop(); rhythmSession = null; }
+    if (desktopSession) { desktopSession.stop(); desktopSession = null; }
     overlayBusy = false;
     held.clear();
     leaving = true;
@@ -1105,6 +1146,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     } else if (roomId === "corridor") {
       flags.lid = true;
       flags.beat = true;
+      flags.diary = true;
       mood.rhythm = "done";
     } else if (roomId === "parlor") {
       flags.hid = true;
@@ -1205,7 +1247,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       const spot = rhythm.target(pose);
       if (spot === "panel" && !flags.lid) { openSheet("lid"); return; }
       if (spot === "panel" && !flags.beat) { startRhythm(); return; }
-      if (flags.beat && !clues.has("corridor_note")) { openClueDetail("corridor_note"); return; }
+      if (spot === "panel") { openScreenDesktop(); return; }
       return;
     }
     if (roomId === "parlor" && flags.hid) {
@@ -1270,6 +1312,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       clearTimeout(blinkFlashTimer);
       stopMedia();
       rhythmSession?.stop();
+      desktopSession?.stop();
       dropSig.forEach((drop) => drop());
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKey);

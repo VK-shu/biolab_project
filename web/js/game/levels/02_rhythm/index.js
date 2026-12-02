@@ -41,8 +41,8 @@ function reshapeWindows(chart) {
 // 走廊：東西向的長條，約 2 公尺寬、32 公尺長。正中間一盞頂燈，燈下的北牆之後要放智慧家庭螢幕；
 // 只有燈下一小塊是亮的，三公尺外幾乎全黑。臥室的門在南牆偏東、離燈 9 公尺的黑暗裡，
 // 玩家從那裡出來，只看得到遠處那一點燈光，背後的門已經反鎖。
-// 鬼打牆：往左或往右走到 WALK 公尺就被黑暗擋住。目前先以「節奏過關」暫代「看完電子日記」，
-// 過關後左邊（西）的黑暗散開，走到盡頭進客廳。
+// 鬼打牆：往左或往右走到 WALK 公尺就被黑暗擋住。看完螢幕裡的電子日記後，左邊（西）放行，
+// 走到盡頭進客廳（黑暗散開的畫面與另一頭的鏡子之後再做）。
 const HX = 16;         // 走廊東西向半長（公尺）；牆會一直延伸進黑暗裡
 const HZ = 1.0;        // 南北向半寬
 const WALK = 11;       // 鬼打牆的位置
@@ -117,13 +117,13 @@ export function target(pose) {
   return Math.abs(wrap(pose.yaw)) < 0.75 && Math.abs(pose.x) < 1.0 ? "panel" : "";
 }
 
-// 鬼打牆：左右都只能走到 WALK；過關後（暫代看完日記）左邊放行，可以一路走到西端的出口
+// 鬼打牆：左右都只能走到 WALK；看完電子日記後左邊放行，可以一路走到西端的出口
 export function walkBounds(flags) {
-  return { minX: flags.beat ? undefined : -WALK, maxX: WALK };
+  return { minX: flags.diary ? undefined : -WALK, maxX: WALK };
 }
 
 export function canExit(flags, dir) {
-  if (dir === "west") return !!flags.beat;
+  if (dir === "west") return !!flags.diary;
   return false;
 }
 
@@ -132,7 +132,8 @@ export function line(flags, mood, spot = "") {
   if (mood.rhythm === "fail") return "沒過。再來一次。";
   if (mood.bump > 0) return "再往前全是黑的。走了幾步，好像又回到原地。";
   if (!flags.beat && (mood.age || 0) < 4) return "身後的房門「砰」地一聲，自己鎖上了。";
-  if (flags.beat) return "節奏對上了。左邊的黑暗散開了一些。";
+  if (flags.diary) return "左邊的黑暗散開了一些，好像可以走過去了。";
+  if (flags.beat) return spot === "panel" ? "螢幕解鎖了，桌面上只有三個資料夾。" : "螢幕解鎖了。";
   if (spot === "panel") {
     return flags.lid
       ? "蓋子掀開了。底下的螢幕閃著微弱的雪花。"
@@ -263,7 +264,11 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBr
   const lane = h("div", { class: "lane" }, h("span", { class: "hit-zone" }));
   const live = h("p", { class: "verdict", "aria-live": "polite" }, "");
   const tally = h("p", { class: "remain" });
-  card.append(title, rule, hint, lane, live, tally);
+  // 背景是音樂盒的圖（assets/images/rhythm_bg.png）：標題放右上角，節奏條、判定與次數放在圖下方的黑帶裡
+  card.append(
+    h("div", { class: "rhythm-head" }, title, rule),
+    h("div", { class: "rhythm-foot" }, lane, live, tally, hint),
+  );
   const result = h("div", { class: "level-result" });
   result.hidden = true;
   const { el: intro, dropTimes } = dripText("你知道家規，對吧");
@@ -394,11 +399,18 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBr
     const need = Math.round(passNeed * 100);
     const tapErrs = judge.errors.filter((e, i) => chart.cues[i].kind === "tap" && typeof e === "number" && !Number.isNaN(e));
     const meanMs = tapErrs.length ? (tapErrs.reduce((a, b) => a + b, 0) / tapErrs.length) * 1000 : null;
-    const bias = meanMs === null ? "" : `單拍平均${meanMs >= 0 ? "晚" : "早"} ${Math.abs(meanMs).toFixed(0)} 毫秒（已扣補償 ${(offsetS * 1000).toFixed(0)}）。`;
     source?.log?.({ what: "note", rhythm_mean_error_ms: meanMs, rhythm_hits: judge.hits, rhythm_extra: judge.extra, rhythm_offset_ms: offsetS * 1000, rhythm_calibrated: !!source?.info?.rhythm_calibrated });
-    const score = judge.hits === 0
-      ? `沒有成功的出力。誤打 ${judge.extra} 次。0 / ${chart.cues.length}（單拍 ${taps}、連續 ${holds}），未通過。`
-      : `打中 ${judge.hits}，誤打 ${judge.extra} 次各倒扣 1，淨分 ${judge.net} / ${chart.cues.length}（單拍 ${taps}、連續 ${holds}，${percent}%，${need}% 過關）。${bias}`;
+    // 結算：一列一項，左邊標籤、右邊數字
+    const rows = [
+      ["淨分", `${judge.net} / ${chart.cues.length}（${percent}%）`],
+      ["過關", `${need}%`],
+      ["打中", judge.hits === 0 ? "沒有成功的出力" : `${judge.hits}（譜上單拍 ${taps}、長拍 ${holds}）`],
+      ["誤打", `${judge.extra} 次（各倒扣 1）`],
+    ];
+    if (meanMs !== null) {
+      rows.push(["時間", `單拍平均${meanMs >= 0 ? "晚" : "早"} ${Math.abs(meanMs).toFixed(0)} 毫秒（已扣補償 ${(offsetS * 1000).toFixed(0)} 毫秒）`]);
+    }
+    const stats = h("dl", { class: "result-stats" }, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
     if (!passed) {
       fails += 1;
       onFail?.(fails);
@@ -413,10 +425,13 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBr
         h("button", { type: "button", class: "btn primary", onclick: () => { result.hidden = true; start(); } }, "再試一次"),
         h("button", { type: "button", class: "btn", onclick: () => { close(); onLeave?.(); } }, "先離開"),
       ];
-    const lines = [h("h2", {}, passed ? "節奏對上了" : "節奏沒對上")];
-    if (passed) lines.push(h("p", {}, "詭異的音樂停了。螢幕閃了一下，解鎖了。"));
-    else lines.push(h("p", { class: "tries-left" }, `還剩 ${maxTries - fails} 次機會。`));
-    result.replaceChildren(...lines, h("p", {}, score), ...buttons);
+    result.replaceChildren(h("div", { class: "result-card" },
+      h("h2", {}, passed ? "節奏對上了" : "節奏沒對上"),
+      passed
+        ? h("p", { class: "result-sub" }, "詭異的音樂停了。螢幕閃了一下，解鎖了")
+        : h("p", { class: "result-sub tries-left" }, `還剩 ${maxTries - fails} 次機會`),
+      stats,
+      h("div", { class: "result-actions" }, ...buttons)));
     result.hidden = false;
   }
 
@@ -499,7 +514,7 @@ export function openRhythm(host, source, { onPass, onLeave, onSkip, onFail, onBr
     if (canRetry) {
       buttons.unshift(h("button", { type: "button", class: "btn primary", onclick: () => { result.hidden = true; start(); } }, "再試一次"));
     }
-    result.replaceChildren(h("h2", {}, text), ...buttons);
+    result.replaceChildren(h("div", { class: "result-card" }, h("h2", {}, text), h("div", { class: "result-actions" }, ...buttons)));
     result.hidden = false;
   }
 

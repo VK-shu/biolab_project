@@ -491,17 +491,69 @@
   pointer-events: none;
   background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
 }
-.screen .challenge { padding: 18px 20px 22px; gap: 14px; background: transparent; color: #b9c9c4; }
-.screen .challenge h2 { color: #d8e4df; font-family: "DFKai-SB", "BiauKai", "KaiTi", serif; letter-spacing: 0.3em; }
-.screen-rule { margin: -6px 0 0; color: #8fa39d; font-family: "DFKai-SB", "BiauKai", "KaiTi", serif; font-size: 15px; }
-.screen .challenge .hint { margin: 0; color: #6f817b; font-size: 12px; }
-.screen .lane { border-color: rgba(140, 190, 175, 0.3); background: linear-gradient(90deg, rgba(20, 40, 36, 0.9), rgba(20, 40, 36, 0.25)); }
-.screen .hit-zone { border-color: #cfe2dc; }
-.screen .challenge.rhythm .verdict { color: #d8e4df; }
-.screen .remain { color: #7f948d; }
-.screen .level-result { background: rgba(3, 4, 4, 0.94); color: #cfe2dc; }
-.screen .level-result p { color: #8fa39d; }
-.screen .level-result .tries-left { color: #d0463a; font-size: 18px; letter-spacing: 0.1em; }
+/* 節奏螢幕：16:9，開場血字結束後換成音樂盒的圖（assets/images/rhythm_bg.png）。
+   圖下方約四分之一是全黑的，節奏條、判定字、次數與操作說明放在那條黑帶裡；標題縮小放右上角，不擋木偶的頭 */
+.rhythm-overlay .screen { aspect-ratio: 16 / 9; min-height: 0; }
+.rhythm-overlay:not(.intro):not(.breaking) .screen:not(.static) {
+  background: url("/assets/images/rhythm_bg.png") center top / cover no-repeat, #000;
+  animation: bg-reveal 1.4s ease-out;
+}
+@keyframes bg-reveal { from { filter: brightness(0); } to { filter: brightness(1); } }
+.screen .challenge.rhythm {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  background: transparent;
+  color: #b9c9c4;
+}
+.rhythm-head { padding: 10px 16px 0; text-align: right; text-shadow: 0 2px 8px #000, 0 0 3px #000; }
+.screen .challenge.rhythm h2 { margin: 0; color: #e6d6c2; font-family: "DFKai-SB", "BiauKai", "KaiTi", serif; font-size: 22px; letter-spacing: 0.3em; }
+.screen-rule { margin: 4px 0 0; color: #c9b49c; font-family: "DFKai-SB", "BiauKai", "KaiTi", serif; font-size: 13px; }
+.rhythm-foot {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 18px 14px 8px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.82) 22%, #000);
+}
+.screen .lane {
+  width: 100%;
+  height: 92px;
+  border-color: rgba(210, 160, 110, 0.3);
+  background: linear-gradient(90deg, rgba(40, 18, 10, 0.85), rgba(40, 18, 10, 0.25));
+}
+.screen .hit-zone { width: 64px; height: 64px; margin: -32px 0 0 -32px; border-color: #e6d6c2; }
+.screen .note:not(.hold) { width: 46px; height: 46px; margin-left: -23px; }
+.screen .challenge.rhythm .verdict { color: #e6d6c2; font-size: 20px; }
+.screen .remain { color: #a08c76; font-size: 12px; }
+.screen .challenge .hint { margin: 0; color: #6f6254; font-size: 11px; }
+
+/* 結算：置中的一張卡片，標題、一句說明、一列一項的成績，按鈕不撐滿整排 */
+.screen .level-result { background: rgba(3, 3, 3, 0.9); color: #e6d6c2; }
+.result-card { display: grid; justify-items: center; gap: 10px; width: min(460px, 90%); text-align: center; }
+.result-card h2 { margin: 0; font-family: "DFKai-SB", "BiauKai", "KaiTi", serif; font-size: 30px; letter-spacing: 0.2em; }
+.result-sub { margin: 0; color: #c9b49c; font-size: 15px; letter-spacing: 0.08em; }
+.result-sub.tries-left { color: #d0463a; font-size: 18px; letter-spacing: 0.12em; }
+.result-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  width: 100%;
+  margin: 6px 0 4px;
+  padding: 12px 18px;
+  border-block: 1px solid rgba(210, 160, 110, 0.25);
+  text-align: left;
+  font-size: 14px;
+}
+.result-stats dt { color: #8f7d69; letter-spacing: 0.2em; }
+.result-stats dd { margin: 0; color: #e6d6c2; font-variant-numeric: tabular-nums; }
+.result-actions { display: flex; gap: 10px; justify-content: center; }
+.result-actions .btn { margin: 0; }
 .rhythm-overlay.intro .challenge { visibility: hidden; }
 
 /* 開場時整塊螢幕是近乎全黑的暗紅，像心跳一樣慢慢明暗 */
@@ -626,6 +678,197 @@
   80% { opacity: 0; }
   100% { opacity: 0; }
 }
+
+/* 走廊中控螢幕解鎖後的桌面：舊式家庭中控系統，深藍綠的底、上方一條狀態列、三個日期資料夾 */
+.desktop-overlay { background: rgba(0, 0, 0, 0.9); }
+.screen.desktop {
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(rgba(140, 200, 190, 0.04) 1px, transparent 1px) 0 0 / 100% 22px,
+    radial-gradient(ellipse at 50% 40%, #13302d, #071413 78%);
+  color: #cfe2dc;
+  font-family: var(--sans);
+}
+.desk-bar {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 7px 14px;
+  background: rgba(0, 0, 0, 0.45);
+  border-bottom: 1px solid rgba(140, 190, 175, 0.25);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+.desk-status { margin-left: auto; color: #c45a4a; }
+.desk-clock { font-family: Consolas, "Courier New", monospace; color: #8fa39d; }
+.screen.desktop { aspect-ratio: 16 / 9; min-height: 0; }
+/* 資料夾散落在桌面上（位置由 desktop.js 的 folderSpots 隨機挑格子，不會重疊） */
+.desk-icons { position: relative; flex: 1; }
+.desk-folder {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 6px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: #d8e4df;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.desk-folder:hover, .desk-folder:focus-visible { border-color: rgba(140, 190, 175, 0.45); background: rgba(140, 190, 175, 0.1); }
+.folder-shape {
+  position: relative;
+  display: block;
+  width: 58px;
+  height: 42px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: linear-gradient(#d8b35a, #a9852f);
+  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.15);
+}
+.folder-shape::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -7px;
+  width: 24px;
+  height: 9px;
+  border-radius: 3px 3px 0 0;
+  background: #c39d45;
+}
+.desk-foot { margin-top: auto; padding: 10px 14px 14px; text-align: right; }
+.desk-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.desk-layer > * { pointer-events: auto; }
+
+/* 電子日記視窗 */
+.desk-window {
+  position: absolute;
+  left: 50%;
+  top: 34px;
+  bottom: 14px;
+  width: min(560px, calc(100% - 28px));
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-50%);
+  border: 1px solid rgba(140, 190, 175, 0.45);
+  background: #0c1817;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+}
+.desk-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px 12px;
+  background: #1d3a36;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+}
+.desk-x {
+  width: 26px;
+  height: 22px;
+  border: 0;
+  background: #7a2a22;
+  color: #f2e6e3;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.diary-body { overflow: auto; padding: 14px 18px; color: #d8e4df; font-size: 15px; line-height: 1.85; }
+.diary-body b { display: block; margin-bottom: 6px; color: #9fd3c6; letter-spacing: 0.1em; }
+.diary-body p { margin: 0 0 6px; }
+
+/* 點錯資料夾：畫面全黑快兩秒（只有呼吸聲）→ 鬼臉猛地撲到眼前、整張臉扭曲蠕動、紅藍錯位、一直抖 →
+   雜訊爆開、畫面撕裂、閃紅 → 桌面閃幾下慢慢回來 */
+.screen.desktop.blackout > :not(.desk-layer) { visibility: hidden; }
+.screen.desktop.blackout { background: #000; }
+.scare {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 50%, rgba(110, 0, 0, 0.35), #000 72%);
+}
+.ghost {
+  height: 118%;
+  aspect-ratio: 3 / 4;
+  filter: contrast(1.35) drop-shadow(-7px 0 0 rgba(255, 0, 0, 0.55)) drop-shadow(7px 0 0 rgba(0, 230, 255, 0.4));
+  animation: ghost-slam 1s cubic-bezier(0.2, 0.9, 0.2, 1) forwards, ghost-jitter 0.05s steps(2, end) infinite;
+}
+.ghost .ghost-face { display: block; width: 100%; height: 100%; object-fit: cover; }
+@keyframes ghost-slam {
+  0% { transform: scale(0.35); opacity: 0; }
+  6% { transform: scale(1.18); opacity: 1; }
+  14% { transform: scale(1.02) skewX(-4deg); }
+  100% { transform: scale(1.12) skewX(-7deg) scaleY(1.06); opacity: 1; }
+}
+@keyframes ghost-jitter { 50% { translate: 5px -4px; } }
+/* 鬼臉離開：雜訊鋪滿、臉被橫向撕成幾條錯開、整片閃紅 */
+.scare.leave {
+  background:
+    repeating-radial-gradient(circle at 17% 32%, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 3px),
+    repeating-radial-gradient(circle at 63% 71%, rgba(255, 255, 255, 0.3) 0 1px, transparent 1px 4px),
+    #2a0606;
+  animation: screen-snow 0.07s steps(2, end) infinite;
+}
+.scare.leave .ghost { animation: ghost-tear 0.5s steps(1, end) forwards; }
+@keyframes ghost-tear {
+  0% { clip-path: inset(0 0 62% 0); translate: -24px 0; opacity: 1; }
+  20% { clip-path: inset(30% 0 30% 0); translate: 30px 0; }
+  40% { clip-path: inset(58% 0 6% 0); translate: -14px 0; opacity: 0.8; }
+  60% { clip-path: inset(10% 0 70% 0); translate: 18px 0; opacity: 0.5; }
+  80% { clip-path: inset(44% 0 40% 0); translate: -8px 0; opacity: 0.25; }
+  100% { opacity: 0; }
+}
+.scare.leave::after { content: ""; position: absolute; inset: 0; background: rgba(200, 0, 0, 0.35); animation: red-flick 0.12s steps(2, end) infinite; }
+/* 回到桌面時閃幾下才穩定 */
+.screen.desktop.come-back > :not(.desk-layer) { animation: desk-flicker 0.6s steps(1, end); }
+@keyframes desk-flicker {
+  0%, 30%, 55% { opacity: 0.15; }
+  15%, 42%, 70%, 100% { opacity: 1; }
+}
+
+/* 同一個錯的點三次：螢幕碎裂、黑掉 → 黑影從黑暗中衝過來 → 昏過去 */
+.cracks { position: absolute; inset: 0; z-index: 6; }
+.cracks svg { width: 100%; height: 100%; }
+.desktop-overlay.shatter .screen.desktop > :not(.desk-layer) { filter: brightness(0.35) contrast(1.4); }
+.desktop-overlay.shatter .screen-bezel { animation: screen-jolt 0.1s linear 4; }
+.desktop-overlay.rush .screen-bezel { opacity: 0; transition: opacity 0.25s; }
+.desktop-overlay.rush { background: #000; }
+.rush-scene { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: #000; }
+.rush-figure {
+  position: relative;
+  width: 160px;
+  height: 300px;
+  background:
+    radial-gradient(ellipse 34% 20% at 50% 15%, #050302 98%, transparent 100%),
+    radial-gradient(ellipse 50% 60% at 50% 72%, #050302 98%, transparent 100%);
+  filter: drop-shadow(0 0 24px rgba(80, 0, 0, 0.6));
+  animation: rush-in 1.6s cubic-bezier(0.6, 0, 0.9, 0.4) forwards;
+}
+@keyframes rush-in {
+  0% { transform: scale(0.08); }
+  70% { transform: scale(1.2); }
+  100% { transform: scale(5); }
+}
+.rush-eye {
+  position: absolute;
+  top: 12%;
+  width: 9px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff2a1a;
+  box-shadow: 0 0 10px 4px rgba(255, 40, 20, 0.7);
+}
+.rush-eye.left { left: 40%; }
+.rush-eye.right { right: 40%; }
+.desktop-overlay.faint .rush-scene { animation: faint-out 0.8s ease-in forwards; }
+@keyframes faint-out { to { opacity: 0; } }
 
 /* 第三次失敗：螢幕整片花掉、閃紅、外框跟著抖 */
 .rhythm-overlay.breaking .challenge, .rhythm-overlay.breaking .level-result { visibility: hidden; }

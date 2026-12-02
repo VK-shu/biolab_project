@@ -310,6 +310,7 @@ function showEnding(save) {
 
 // 測試用：網址加 ?room=corridor（或 bedroom、parlor、altar）就直接進那一關，不經過選單。
 // 前面的關卡當作都過了，拿得到的線索（含鉛筆）都放進背包。會蓋掉目前的存檔。
+// 走廊另外可以加 &unlocked：螢幕的蓋子已開、節奏已過，直接測螢幕桌面之後的部分。
 function jumpTo(id) {
   const order = FLOW.indexOf(id);
   const flags = {};
@@ -321,9 +322,14 @@ function jumpTo(id) {
   if (order >= 2) {
     flags.lid = true;
     flags.beat = true;
-    clues.push("corridor_note");
+    flags.diary = true;
+    clues.push("father_ediary");
   }
   if (order >= 3) flags.hid = true;
+  if (id === "corridor" && new URLSearchParams(location.search).has("unlocked")) {
+    flags.lid = true;
+    flags.beat = true;
+  }
   const player = loadSave()?.player || "p01";
   clearSave();
   return writeSave({ ...FRESH, player, roomId: id, ...LEVELS[id].meta.arrive, flags, clues });
