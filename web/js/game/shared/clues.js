@@ -98,7 +98,6 @@ export const CLUES = [
     summary: "黑布夾層中的舊照；背面寫著 20260605 與 pyth。",
     text: "原本應該掛在客廳的全家福。爸媽的臉被塗掉，沙發上坐著五歲左右的自己，旁邊還有一個不認識的小孩，一手指著我，另一手比著「二」朝照片右邊指過去。\n\n照片背面寫著小小的數字「20260605」，旁邊很潦草地寫著「pyth」。",
     image: "/assets/clues/l1_photo.png",
-    audio: "/assets/audio/l1_photo.mp3",
   },
   {
     id: "python_manual",

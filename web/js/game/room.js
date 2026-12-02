@@ -10,6 +10,7 @@ import * as chase from "./levels/03_chase/index.js";
 import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
 import { BOOKS, CLUES, HOMEWORK, P1_STORY, PYTHON_MANUAL, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
+import { getVolume, setVolume, track } from "./shared/volume.js";
 import {
   EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
 } from "./shared/space.js";
@@ -122,9 +123,25 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const saveBtn = button("存檔");
   const resumeBtn = button("繼續");
   const leaveBtn = button("離開");
+  const volRow = document.createElement("label");
+  volRow.className = "settings-volume";
+  volRow.append("音量");
+  const volSlider = document.createElement("input");
+  volSlider.type = "range";
+  volSlider.min = "0";
+  volSlider.max = "100";
+  volSlider.value = String(Math.round(getVolume() * 100));
+  const volNum = document.createElement("span");
+  volNum.textContent = volSlider.value;
+  volSlider.addEventListener("input", () => {
+    setVolume(Number(volSlider.value) / 100);
+    volNum.textContent = volSlider.value;
+    nudgeBgm();
+  });
+  volRow.append(volSlider, volNum);
   const panelNote = document.createElement("p");
   panelNote.className = "settings-note";
-  panel.append(bagBtn, saveBtn, resumeBtn, leaveBtn, panelNote);
+  panel.append(volRow, bagBtn, saveBtn, resumeBtn, leaveBtn, panelNote);
   const eegMeter = meter("腦波");
   const emgMeter = meter("握力");
   const sig = document.createElement("aside");
@@ -248,7 +265,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       clearTimeout(blinkFlashTimer);
       blinkFlashTimer = setTimeout(() => blinkTag.classList.remove("flash"), 360);
       if (menuOpen || overlayBusy) return;
-      if ((sheetKind === "stand" || sheetKind === "drawer") && !flags.drawer && !flags.charm) {
+      if (dialOpen()) {
         if (!source?.sim?.eeg && ev?.data?.hard === false) {
           updateDialStatus(`偵測到輕眨（用力眨眼才切換位數，目前第 ${ui.activeDigit + 1} 位）`);
           return;
@@ -266,7 +283,13 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }));
   }
 
-  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, lidDigits: [0, 0, 0] };
+  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false };
+  // 三位數密碼鎖（第一關床頭櫃抽屜、第二關走廊螢幕蓋子）共用：眨眼切位、短握 +1、連握 5 秒確認。
+  function dialOpen() {
+    if (sheetKind === "stand" || sheetKind === "drawer") return !flags.drawer && !flags.charm;
+    if (sheetKind === "lid") return !flags.lid;
+    return false;
+  }
   let lampWasOff = false;   // 走廊頂燈上一幀是不是熄的（每熄一次喀一聲）
   const mirrorLook = { yaw: pose.yaw, pitch: pose.pitch };   // 上一幀的視線，用來判斷盯著鏡子時有沒有在轉頭
   let sheetKind = "";
@@ -398,8 +421,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       }
     }
 
-    const onDial = (sheetKind === "stand" || sheetKind === "drawer") && !flags.drawer && !flags.charm;
-    if (onDial) {
+    if (dialOpen()) {
       if (gripping) {
         if (!mood.dialLocked) {
           mood.dialHold += dt;
@@ -409,7 +431,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
             mood.dialLocked = true;
             mood.dialHold = 0;
             mood.dial = 0;
-            tryLock();
+            if (sheetKind === "lid") tryLid(); else tryLock();
           }
         }
       } else {
@@ -570,7 +592,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       blinkTag.textContent = mood.kneel === "chase" && !flags.hid ? `眨眼：${mood.blinks} / ${chase.BLINK_LIMIT}` : "眨眼：待機";
     }
     const need = roomId === "bedroom" ? bedroom.senseNeed(flags, sheetKind, target, mood.peek)
-      : roomId === "corridor" ? rhythm.senseNeed(flags, mood)
+      : roomId === "corridor" ? rhythm.senseNeed(flags, mood, sheetKind)
         : roomId === "parlor" ? chase.senseNeed(flags, mood)
           : gate.senseNeed();
     sig.classList.toggle("need-eeg", !!need.eeg);
@@ -579,7 +601,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (roomId === "bedroom" && !flags.read) prog = mood.ink;
     else if (roomId === "bedroom" && !flags.lit) prog = Math.min(1, mood.grip);
     else if (sheetKind === "door" && !mood.peek) prog = mood.see;
-    else if (sheetKind === "stand" || sheetKind === "drawer") prog = mood.dial;
+    else if (dialOpen()) prog = mood.dial;
     else if (need.emg && target === "door") prog = mood.push;
     else if (roomId === "parlor" && mood.pray > 0) prog = mood.pray / chase.PRAY_S;
     task.hidden = prog == null || prog < 0.02;
@@ -622,6 +644,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (flags.beat || overlayBusy) return;
     overlayBusy = true;
     mood.rhythm = "play";
+    pauseBgm();
     announced = "";
     held.clear();
     if (source?.sim?.emg) source.clenchOff();
@@ -647,6 +670,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         snapshot();
         chime();
         announced = "";
+        resumeBgm();
         openScreenDesktop();   // 螢幕解鎖，直接進中控系統桌面
       },
       onLeave() {
@@ -654,6 +678,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         rhythmSession = null;
         mood.rhythm = "";
         announced = "";
+        resumeBgm();
       },
       onSkip() {
         rhythmSession = null;
@@ -789,35 +814,41 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (kind === "shelf") renderShelf();
     else renderDesk();
   }
-  // 走廊螢幕的蓋子：三位數密碼鎖，點數字轉動，按「打開」試。密碼藏在頂燈的閃法裡。
+  // 走廊螢幕的蓋子：三位數密碼鎖，和第一關抽屜同一套操作（眨眼切位、短握 +1、連握 5 秒確認）。密碼藏在頂燈的閃法裡。
   function renderLid() {
+    ui.digits = [0, 0, 0];
+    ui.activeDigit = 0;
     const dial = document.createElement("div");
     dial.className = "dial";
-    ui.lidDigits.forEach((n, i) => {
+    ui.digits.forEach((n, i) => {
       const key = document.createElement("button");
       key.type = "button";
-      key.className = "digit";
+      key.className = i === ui.activeDigit ? "digit active" : "digit";
       key.textContent = String(n);
       key.addEventListener("click", () => {
-        ui.lidDigits[i] = (ui.lidDigits[i] + 1) % 10;
-        key.textContent = String(ui.lidDigits[i]);
+        ui.activeDigit = i;
+        ui.digits[i] = (ui.digits[i] + 1) % 10;
+        syncDialDom();
         dial.classList.remove("shake");
         tone(440, 0.04, "triangle", 0.02);
       });
       dial.append(key);
     });
+    const status = note(`目前位置：第 ${ui.activeDigit + 1} 位（眨眼切位 · 短握 +1 · 連握 5 秒解鎖）`);
+    status.className = "sheet-note dial-status";
     fillSheet(
       [
         head("螢幕的蓋子"),
         note("蓋子是塑膠的，邊緣用螺絲鎖死在牆上，正面掛著一個三位數的密碼鎖。頭頂的燈一直斷斷續續地閃。"),
+        note("眨眼（模擬 B）：切換密碼位置｜短握拳（模擬 空白）：數字 +1｜連續握拳 5 秒：確認解鎖。"),
         dial,
-        note("點數字可以轉動。"),
+        status,
       ],
-      [press("打開", () => tryLid(dial)), press("放下", closeSheet)],
+      [press("確認", tryLid), press("放下", closeSheet)],
     );
   }
-  function tryLid(dial) {
-    if (ui.lidDigits.join("") === rhythm.LID_CODE) {
+  function tryLid() {
+    if (ui.digits.join("") === rhythm.LID_CODE) {
       flags.lid = true;
       snapshot();
       closeSheet();
@@ -825,9 +856,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       setTimeout(() => chime(), 120);
       return;
     }
-    dial.classList.remove("shake");
-    void dial.offsetWidth;
-    dial.classList.add("shake");
+    const dial = sheet.querySelector(".dial");
+    if (dial) {
+      dial.classList.remove("shake");
+      void dial.offsetWidth;
+      dial.classList.add("shake");
+    }
     sting();
   }
   function closeSheet() {
@@ -886,19 +920,13 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   }
   function renderPhoto() {
     const card = document.createElement("div");
-    card.className = ui.flip ? "portrait back" : "portrait";
+    card.className = ui.flip ? "portrait back" : "portrait photo-shot";
     if (!ui.flip) {
-      const sofa = document.createElement("i");
-      sofa.className = "sofa";
-      // 不認識的小孩：一手指著「我」，另一手比二朝照片右邊指（客廳茶几的方向、茶壺要點兩下的暗示）
-      const stranger = fig("stranger");
-      const toMe = document.createElement("i");
-      toMe.className = "arm to-me";
-      const two = document.createElement("i");
-      two.className = "arm two";
-      two.append(document.createElement("b"), document.createElement("b"));
-      stranger.append(toMe, two);
-      card.append(sofa, fig("dad"), fig("mom"), fig("me"), stranger);
+      // 正面：全家福原圖（父母臉被塗掉，不認識的小孩一手指著「我」、另一手比二）
+      const shot = document.createElement("img");
+      shot.src = clueOf("family_photo").image;
+      shot.alt = "全家福照片";
+      card.append(shot);
     } else {
       const num = document.createElement("b");
       num.textContent = "20260605";
@@ -906,9 +934,9 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       scribble.textContent = "pyth";
       card.append(num, scribble);
     }
-    const media = renderClueMedia(clueOf("family_photo"));
+    const media = { el: null };
     const buttons = [press(ui.flip ? "看正面" : "翻到背面", () => { ui.flip = !ui.flip; renderPhoto(); })];
-    const bits = [head("全家福"), card, media.el];
+    const bits = [head("全家福"), card];
     if (!flags.photo) {
       bits.splice(1, 0, note("掀開黑布，玻璃上貼滿了舊報紙。報紙和玻璃中間夾著一張照片。"));
       buttons.unshift(press("收進背包", () => {
@@ -1337,6 +1365,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   }
 
   function onKey(e) {
+    if (e.type === "keydown") nudgeBgm();
     const k = e.key.toLowerCase();
     if (k === "p" && e.type === "keydown" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
@@ -1385,13 +1414,38 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     panelNote.textContent = "";
   }
 
+  // 第一關、第二關各自循環背景音樂。節拍遊戲進行時先停掉，結束或中途離開再繼續。
+  const BGM = { bedroom: "/assets/audio/l1_bgm.mp3", corridor: "/assets/audio/l2_bgm.mp3" };
+  let bgm = null;
+  let bgmHeld = false;
+  function startBgm() {
+    const src = BGM[roomId];
+    if (!src) return;
+    bgm = track(new Audio(src));
+    bgm.loop = true;
+    bgm.play().catch(() => {});
+  }
+  function pauseBgm() {
+    bgmHeld = true;
+    bgm?.pause();
+  }
+  function resumeBgm() {
+    bgmHeld = false;
+    nudgeBgm();
+  }
+  function nudgeBgm() {
+    if (!bgm || bgmHeld) return;
+    bgm.volume = getVolume();
+    if (bgm.paused) bgm.play().catch(() => {});
+  }
+
   // 打開貓眼的那一下就播。必須寫在點擊當下，瀏覽器才允許出聲。
   function playPeepholeRecording() {
     const src = clueOf("peephole_p1")?.audio;
     if (!src) return;
-    if (!doorClip) doorClip = new Audio(src);
+    if (!doorClip) doorClip = track(new Audio(src));
     doorClip.muted = false;
-    doorClip.volume = 1;
+    doorClip.volume = getVolume();
     doorClip.currentTime = 0;
     doorClip.play().catch(() => {});
   }
@@ -1410,7 +1464,9 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.value = freq;
-      gain.gain.value = volume;
+      const loud = volume * getVolume();
+      if (loud <= 0) return;
+      gain.gain.value = loud;
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
@@ -1468,6 +1524,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   }
 
   function onPointerDown(e) {
+    nudgeBgm();
     if (e.target.closest("button") || menuOpen || sheetKind || overlayBusy || (roomId === "bedroom" && !flags.lit)) return;
     ensureAudio();
     view.setPointerCapture?.(e.pointerId);
@@ -1497,6 +1554,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   saveBtn.addEventListener("click", () => { snapshot(); panelNote.textContent = "已存檔"; });
   resumeBtn.addEventListener("click", () => setMenu(false));
   leaveBtn.addEventListener("click", () => { snapshot(); onLeave(); });
+  startBgm();
   view.focus();
   if (roomId === "parlor") {
     chase.paintMonster(built.monster, 0, false);
@@ -1523,6 +1581,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       stopMedia();
       rhythmSession?.stop();
       desktopSession?.stop();
+      pauseBgm();
+      bgm = null;
       dropSig.forEach((drop) => drop());
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKey);
