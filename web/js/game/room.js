@@ -8,7 +8,7 @@ import * as rhythm from "./levels/02_rhythm/index.js";
 import * as chase from "./levels/03_chase/index.js";
 import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
-import { BOOKS, CLUES, HOMEWORK, P1_STORY, PYTHON_MANUAL, clueOf, hasGoodEndingClues, renderClueMedia } from "./shared/clues.js";
+import { BOOKS, CLUES, HOMEWORK, P1_STORY, PYTHON_MANUAL, clueOf, renderClueMedia } from "./shared/clues.js";
 import {
   EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
 } from "./shared/space.js";
@@ -33,6 +33,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     beat: !!save.flags?.beat,
     hid: !!save.flags?.hid,
     caughtCount: Number(save.flags?.caughtCount || 0),
+    // 玄關：green 是電子鎖的綠燈（""／"A"／"B"）、gateFails 是密碼輸錯次數、
+    // baked 是三片碎片已經拼好並在客廳香爐上烤出字（客廳還沒做，先留著欄位）
+    green: save.flags?.green || "",
+    gateFails: Number(save.flags?.gateFails || 0),
+    baked: !!save.flags?.baked,
   };
   const clues = new Set(Array.isArray(save.clues) ? save.clues : []);
   let activeMedia = null;
@@ -208,6 +213,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     rhythm: flags.beat ? "done" : "",
     caught: false,
     passed: flags.hid,
+    open: 0,          // 玄關：開門已經累積幾秒
+    loud: false,      // 玄關：轉鎖時正在用力過頭
   };
   const DIAL_CONFIRM_S = 5.0;
   const sigState = { emg: false, p: null };
@@ -238,7 +245,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }));
   }
 
-  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, lidDigits: [0, 0, 0] };
+  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, lidDigits: [0, 0, 0], gateEntry: "", gateShake: false, gateOutside: "" };
   let lampWasOff = false;   // 走廊頂燈上一幀是不是熄的（每熄一次喀一聲）
   let sheetKind = "";
   // 模擬器一開始預設是專注，玩家還沒按 F／R 之前不算專注或放鬆。
@@ -261,10 +268,13 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   if (roomId === "corridor" && !flags.beat) {
     setTimeout(() => { if (running) { tone(52, 0.45, "sine", 0.16); tone(110, 0.12, "triangle", 0.05); } }, 250);
   }
-  if (roomId === "altar") {
+  // 剛走進玄關：門外本來就有很輕的啜泣聲。只是氣氛，不是關卡。
+  if (roomId === "altar" && !flags.green) {
     setTimeout(() => {
-      if (running && !sheetKind) openGate();
-    }, 400);
+      if (!running) return;
+      sob();
+      if (!sheetKind) { announced = ""; prompt.textContent = gate.ARRIVE_LINE; }
+    }, 700);
   }
 
   function snapshot(patch = {}) {
@@ -307,7 +317,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const sense = readSense(source, askedFocus, menuOpen || overlayBusy, sigState);
     const { focusing, relaxing, gripping } = sense;
     const target = roomId === "bedroom" ? bedroom.target(pose, flags, gaze)
-      : roomId === "corridor" ? rhythm.target(pose) : "";
+      : roomId === "corridor" ? rhythm.target(pose)
+        : roomId === "altar" ? gate.target(pose, gaze) : "";
     let changed = false;
 
     if (roomId === "bedroom" && !sheetKind) {
@@ -389,6 +400,20 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       chase.paintMonster(built.monster, mood.threat, flags.hid);
     }
 
+    // 玄關：綠燈亮了之後，看著門握拳就開始累積開門時間。
+    // A、B 兩個結局都是同一套：握力夠大並維持幾秒就把門推開。
+    if (roomId === "altar") {
+      if (!leaving && !caught && !menuOpen && !sheetKind && !overlayBusy) {
+        const turn = gate.tick(mood, { dt, level: sense.level, spot: target, green: flags.green });
+        if (turn.opened) {
+          leaving = true;
+          goEnding(gate.endingKind(flags));
+          return;
+        }
+      }
+      gate.paintGate(view, flags.green, mood);
+    }
+
     paint(facing, focusing, relaxing, target, gripping, sense);
     if (changed) snapshot();
     if (!leaving && !caught && !menuOpen && !sheetKind && !overlayBusy) {
@@ -407,8 +432,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         if (allowed) {
           leaving = true;
           if (exit.to === "ending") {
-            const kind = hasGoodEndingClues([...clues]) ? "good" : "normal";
-            onEnter(snapshot({ roomId: "ending", ending: kind }));
+            goEnding(gate.endingKind(flags));
           } else {
             const next = (LEVELS[exit.to] || LEVELS.bedroom).meta.arrive;
             onEnter(snapshot({ roomId: exit.to, ...next }));
@@ -459,7 +483,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (roomId === "bedroom") line = bedroom.line(flags, mood, target, focusing, source);
     else if (roomId === "corridor") line = rhythm.line(flags, mood, target);
     else if (roomId === "parlor") line = chase.line(flags, mood, relaxing, [...clues]);
-    else line = gate.line([...clues]);
+    else line = gate.line(flags, mood, target);
 
     let actLabel = "";
     if (roomId === "bedroom") actLabel = bedroom.actLabel(flags, target);
@@ -468,10 +492,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       else if (target === "panel" && !flags.beat) actLabel = "觸碰螢幕";
       else if (flags.beat && !clues.has("corridor_note")) actLabel = "查看走廊紙條";
     } else if (roomId === "parlor" && flags.hid) {
-      if (!clues.has("photo_shard_1")) actLabel = "撿取全家福碎片（一）";
-      else if (!clues.has("photo_shard_2")) actLabel = "撿取全家福碎片（二）";
+      // 暫時的做法：三片碎片都先放在客廳讓玩家撿，好結局才測得到。
+      // 之後走廊的牆洞、客廳的茶壺與香爐各自做好之後，這段就拆掉。
+      const next = gate.SHARDS.find((id) => !clues.has(id));
+      if (next) actLabel = `撿取全家福碎片（${"一二三"[gate.SHARDS.indexOf(next)]}）`;
     } else if (roomId === "altar") {
-      actLabel = "檢視玄關大門";
+      actLabel = gate.actLabel(flags, target);
     }
     act.hidden = !actLabel || !!sheetKind || overlayBusy;
     if (actLabel) act.textContent = actLabel;
@@ -505,7 +531,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     const need = roomId === "bedroom" ? bedroom.senseNeed(flags, sheetKind, target)
       : roomId === "corridor" ? rhythm.senseNeed(flags, mood)
         : roomId === "parlor" ? chase.senseNeed(flags)
-          : gate.senseNeed();
+          : gate.senseNeed(flags, target);
     sig.classList.toggle("need-eeg", !!need.eeg);
     sig.classList.toggle("need-emg", !!need.emg);
     let prog = null;
@@ -515,6 +541,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (sheetKind === "stand" || sheetKind === "drawer") prog = mood.dial;
     else if (need.emg && target === "door") prog = mood.push;
     else if (roomId === "parlor" && mood.pray > 0) prog = mood.pray / chase.PRAY_S;
+    else if (roomId === "altar" && flags.green && mood.open > 0) prog = mood.open / gate.PUSH.need;
     task.hidden = prog == null || prog < 0.02;
     if (prog != null) taskFill.style.width = `${Math.round(prog * 100)}%`;
   }
@@ -580,28 +607,75 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     });
   }
 
-  function openGate() {
+  function goEnding(kind) {
+    leaving = true;
+    onEnter(snapshot({
+      roomId: "ending",
+      ending: kind,
+      loops: kind === "bad" ? (save.loops || 0) + 1 : (save.loops || 0),
+    }));
+  }
+
+  // 玄關電子鎖：手機式鍵盤，* 清除、# 送出。
+  // 密碼 A（5225121）→ 綠燈 A → 用力推門 → 普通好結局；
+  // 密碼 B（5683 = LOVE，要三片碎片烤過）→ 綠燈 B → 用力推門 → 好結局；
+  // 輸錯三次 → 壞結局。
+  function openLock() {
     sheetKind = "gate";
     sheet.hidden = false;
-    gate.openGate(fillSheet, {
-      clues: [...clues],
-      onListenRecord() {
-        collectClue("altar_record");
-        openClueDetail("altar_record", false, openGate);
+    announced = "";
+    gate.openLock(fillSheet, {
+      entry: ui.gateEntry,
+      fails: flags.gateFails,
+      green: flags.green,
+      shake: ui.gateShake,
+      outside: ui.gateOutside,
+      onDigit(ch) {
+        ui.gateShake = false;
+        if (ui.gateEntry.length >= gate.MAX_LEN) return;
+        ui.gateEntry += ch;
+        tone(520 + ui.gateEntry.length * 40, 0.04, "triangle", 0.025);
+        openLock();
       },
-      onEnding(kind) {
-        leaving = true;
-        onEnter(snapshot({
-          roomId: "ending",
-          ending: kind,
-          loops: kind === "bad" ? (save.loops || 0) + 1 : (save.loops || 0),
-        }));
+      onClear() {
+        ui.gateEntry = "";
+        ui.gateShake = false;
+        tone(300, 0.05, "triangle", 0.02);
+        openLock();
       },
-      onBack() {
+      onSubmit() {
+        const tried = ui.gateEntry;
+        const result = gate.submit(tried, flags, [...clues]);
+        ui.gateEntry = "";
+        if (result.ok) {
+          flags.green = result.green;
+          ui.gateShake = false;
+          ui.gateOutside = "";
+          snapshot();
+          tone(1760, 0.05, "square", 0.035);
+          setTimeout(() => chime(), 130);
+          openLock();
+          return;
+        }
+        if (!tried) { openLock(); return; }                 // 什麼都沒按就按 # 不算失誤
+        flags.gateFails = (flags.gateFails || 0) + 1;
+        ui.gateShake = true;
+        ui.gateOutside = gate.OUTSIDE[Math.min(flags.gateFails, gate.MAX_FAILS) - 1];
+        snapshot();
+        sting();
+        if (flags.gateFails >= gate.MAX_FAILS) {
+          leaving = true;
+          openLock();
+          view.classList.add("caught");
+          setTimeout(() => goEnding("bad"), 1200);
+          return;
+        }
+        openLock();
+        setTimeout(() => { if (running) scrape(); }, 420);
+      },
+      onClose() {
+        ui.gateOutside = "";
         closeSheet();
-        leaving = true;
-        const next = chase.meta.arrive;
-        onEnter(snapshot({ roomId: "parlor", ...next }));
       },
     });
   }
@@ -1094,8 +1168,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       mood.passed = true;
       mood.caught = false;
     } else if (roomId === "altar") {
-      const kind = hasGoodEndingClues([...clues]) ? "good" : "normal";
-      onEnter(snapshot({ roomId: "ending", ending: kind }));
+      goEnding(gate.endingKind(flags));
       return;
     }
     const nextId = FLOW[FLOW.indexOf(roomId) + 1] || "altar";
@@ -1181,6 +1254,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     tone(70, 0.3, "sine", 0.08);
     setTimeout(() => tone(240, 0.45, "sawtooth", 0.025), 180);
   }
+  // 玄關：門外很輕的啜泣
+  function sob() {
+    tone(300, 0.5, "sine", 0.022);
+    setTimeout(() => tone(255, 0.45, "sine", 0.018), 620);
+  }
 
   act.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -1192,12 +1270,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       return;
     }
     if (roomId === "parlor" && flags.hid) {
-      if (!clues.has("photo_shard_1")) { openClueDetail("photo_shard_1"); return; }
-      if (!clues.has("photo_shard_2")) { openClueDetail("photo_shard_2"); return; }
+      const next = gate.SHARDS.find((id) => !clues.has(id));
+      if (next) openClueDetail(next);
       return;
     }
     if (roomId === "altar") {
-      openGate();
+      if (!flags.green && gate.target(pose, aim(pose)) === "lock") openLock();
       return;
     }
     openCurrent();

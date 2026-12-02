@@ -17,7 +17,7 @@ export const meta = {
   folder: "03_chase",
   title: "客廳",
   mood: "dim",
-  clock: "3:33",
+  clock: "02:05",
   arrive: { x: 0, z: 1.4, yaw: 0, pitch: 0.1 },
   exits: [
     { dir: "south", to: "corridor" },

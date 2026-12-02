@@ -54,7 +54,7 @@ export const meta = {
   folder: "02_rhythm",
   title: "走廊",
   mood: "hall",
-  clock: "3:33",
+  clock: "02:05",
   hx: HX,
   hz: HZ,
   arrive: { x: DOOR_X, z: 0.4, yaw: -Math.PI / 2, pitch: 0 },

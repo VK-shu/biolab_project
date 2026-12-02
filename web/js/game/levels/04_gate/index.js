@@ -1,72 +1,284 @@
-// 第四關：玄關（最終抉擇與三種結局入口，依 docs/關卡設計.txt）。
+// 第四關：玄關。電子鎖的密碼決定走哪個結局，再用握力把門開開。
+//
+// 規則（12/02 與組員確認，見 Project 的「場景四玄關設計」）：
+//   - 密碼 A = 5225121（神桌抽屜的謎題）→ 綠燈 → 用力推開大門 → 普通好結局
+//   - 密碼 B = 5683（三片碎片拿到香爐上烤出「如果有反轉」「母字現」→ 5225121 反轉成
+//     1215225 → 斷成 12|15|22|5 → LOVE → 手機鍵盤上 L=5、O=6、V=8、E=3）→ 綠燈 → 用力推門 → 好結局
+//   - 兩組密碼都要按 # 送出。輸錯三次 → 壞結局（門外的東西確定你在裡面）
+//   - 開門不分 A／B：都是握緊拳頭維持幾秒把門推開（12/02 決定不再區分輕轉鎖）
+//   - 沒有「強行破門」的壞結局（12/02 取消）；玄關可以隨時退回客廳
+//
+// 模擬：空白鍵＝握拳。
 
-import { HALF, M, face, shell } from "../../shared/space.js";
-import { hasGoodEndingClues } from "../../shared/clues.js";
+import { M, box, decal, face, shell } from "../../shared/space.js";
+
+export const CODE_A = "5225121";
+export const CODE_B = "5683";
+export const MAX_FAILS = 3;
+export const MAX_LEN = 8;
+
+// 三片全家福碎片。命名沿用現有的 photo_shard_n。
+export const SHARDS = ["photo_shard_1", "photo_shard_2", "photo_shard_3"];
+
+// 開門的判定器：握力比例到 lo 以上，連續維持 need 秒就推開。
+// 中斷時已經累積的秒數以 DECAY 的速度往回退（和客廳的祈禱關卡一樣，
+// 避免 EMG 跳一下就把進度歸零）。A、B 兩個結局都用同一組數字。
+//
+// lo 目前還量不準：src/hub/hub.py 的 apply_profile() 把 baseline=0、mvc=100 寫死、
+// 沒讀校正檔，實機放鬆不動時握力比例就停在 0.5 左右。等那邊修好、三個人都做過
+// EMG 校正之後，再回來調這兩個數字。
+export const PUSH = { lo: 0.60, need: 2.0 };   // 用盡全力推開大門
+export const DECAY = 0.5;
+
+const HX = 2.2;      // 東西向半寬
+const HZ = 2.8;      // 南北向半寬（大門在北牆，南邊通客廳）
+const DOOR_Z = -HZ * M + 14;
+const LOCK = { x: 0.88, lift: 1.08 };                                 // 大門右側的電子鎖面板
+const CABINET = { x: HX - 0.33, z: 0.15, w: 0.5, d: 1.5, h: 0.52 };   // 東牆的鞋櫃
+const BAG = { x: HX - 0.95, z: 1.5 };                                 // 鞋櫃前的行李箱
+const HOOKS = { z: -0.6, lift: 1.45 };                                // 西牆的鑰匙掛鉤
+const BUCKET = { x: -1.25, z: -HZ + 0.45 };                           // 門邊的傘桶
+
+// 門外的回應。輸錯密碼時依次數往下取，第三次就是壞結局。
+export const OUTSIDE = [
+  "門板被輕輕刮了一下。",
+  "門外傳來些微的啜泣聲，很輕，就停在門正對面。",
+  "啜泣聲停了。門鎖被人從外側扳動——",
+];
+// 剛走進玄關時門外本來就有的聲音（只是氣氛，不是關卡）
+export const ARRIVE_LINE = "門縫下滲進一絲微弱的黃光。門外有些微的啜泣聲，很輕，聽不出是誰。";
 
 export const meta = {
-  id: "altar",
+  id: "altar",            // 房間 id 沿用 altar，舊存檔才讀得到
   folder: "04_gate",
   title: "玄關",
   mood: "dim",
-  clock: "3:33",
-  arrive: { x: 0, z: 1.5, yaw: 0, pitch: 0.08 },
-  exits: [
-    { dir: "south", to: "parlor" },
-    { dir: "north", to: "ending" },
+  clock: "02:05",
+  hx: HX,
+  hz: HZ,
+  arrive: { x: 0, z: HZ - 1.2, yaw: 0, pitch: 0.02 },
+  exits: [{ dir: "south", to: "parlor" }],
+  solids: [
+    { x: CABINET.x, z: CABINET.z, hw: CABINET.w / 2 + 0.04, hd: CABINET.d / 2 + 0.04 },
+    { x: BAG.x, z: BAG.z, hw: 0.26, hd: 0.18 },
+    { x: BUCKET.x, z: BUCKET.z, hw: 0.14, hd: 0.14 },
   ],
-  solids: [],
 };
 
+// 門上的符紙：[左 %, 上 %, 角度]。一層壓著一層，貼得歪歪斜斜。
+const SEALS = [
+  [4, 3, -7], [46, 1, 5], [22, 25, 3], [58, 29, -4],
+  [8, 52, 6], [44, 55, -3], [28, 75, 2], [62, 71, 7],
+];
+
 export function build(world) {
-  shell(world, { southDoor: true, marks: 6 });
-  world.append(
-    face("altar", 360, 160, `translate(-50%, -100%) translateY(${-0.1 * M}px) translateZ(${-HALF * M + 90}px)`),
-  );
+  // 北牆是玄關大門，南牆通客廳。符紙直接貼在門上（shell 的 marks 是貼在牆上的，會被門擋住）
+  shell(world, { southDoor: true, northDoor: true, marks: 0, hx: HX, hz: HZ });
+  const north = world.querySelector(".door.north");
+  for (const [left, top, deg] of SEALS) {
+    const seal = document.createElement("span");
+    seal.className = "gate-seal";
+    seal.style.cssText = `left:${left}%;top:${top}%;transform:rotate(${deg}deg)`;
+    north.append(seal);
+  }
+
+  // 門縫下透出來的黃光。門推開的過程中會愈來愈亮（亮度由 room.js 設的 --gate-open 控制）
+  world.append(face("gate-glow", 120, 16, `translate(-50%, -100%) translateY(${-0.015 * M}px) translateZ(${-HZ * M + 30}px)`));
+
+  // 門邊的電子鎖：顯示窗一顆紅燈，下面是 12 鍵的鍵盤（能按的介面在 sheet 裡）
+  const lock = decal(world, "lock-panel", LOCK.x, -HZ + 0.02, 0.22, 0.34, LOCK.lift, "north");
+  const led = document.createElement("i");
+  led.className = "lock-led";
+  const grid = document.createElement("span");
+  grid.className = "lock-grid";
+  for (let i = 0; i < 12; i++) grid.append(document.createElement("b"));
+  lock.querySelector(".lock-panel").append(led, grid);
+
+  // 鞋櫃：三層，最下層空著一格，那一格比其他格都小
+  const cab = box(world, "shoecab", CABINET.x, CABINET.z, CABINET.w, CABINET.h, CABINET.d);
+  const rows = document.createElement("span");
+  rows.className = "shoe-rows";
+  for (let i = 0; i < 3; i++) {
+    const row = document.createElement("i");
+    if (i === 2) row.className = "small-slot";
+    rows.append(row);
+  }
+  cab.querySelector(".shoecab.west").append(rows);
+
+  // 回家那天提進來的行李箱，拉鍊開了一半
+  const bag = box(world, "luggage", BAG.x, BAG.z, 0.46, 0.68, 0.28);
+  bag.querySelector(".luggage.west").append(document.createElement("i"));
+
+  // 西牆的鑰匙掛鉤（空的）
+  const hooks = decal(world, "keyhooks", -HX + 0.02, HOOKS.z, 0.26, 0.1, HOOKS.lift, "west");
+  for (let i = 0; i < 3; i++) hooks.querySelector(".keyhooks").append(document.createElement("i"));
+
+  // 門邊的傘桶，裡面一把折斷的傘
+  box(world, "bucket", BUCKET.x, BUCKET.z, 0.24, 0.42, 0.24);
+  box(world, "brokenbrolly", BUCKET.x + 0.03, BUCKET.z, 0.03, 0.5, 0.03, 0.3);
+
   return {};
 }
 
-export function canExit() {
-  return true;
-}
-
-export function line(clues = []) {
-  if (hasGoodEndingClues(clues)) {
-    return "你已經帶走兩片全家福碎片。推開玄關大門，打破這場束縛。";
+/** 玩家正在看的東西。回傳 ""、"gate"、"lock"、"cabinet"、"luggage"、"hooks"、"bucket"。 */
+export function target(pose, gaze) {
+  if (gaze.north && pose.z < HZ - 1.6) {
+    if (pose.x > LOCK.x - 0.75 && pose.x < LOCK.x + 0.75) return "lock";
+    if (pose.x < -0.85) return "bucket";
+    return "gate";
   }
-  return "玄關大門就在眼前。可以查看父母留下的錄音，或決定要不要直接離開。";
+  if (gaze.east && pose.x > 0.5) return pose.z > 1.0 ? "luggage" : "cabinet";
+  if (gaze.west && pose.x < -0.5) return "hooks";
+  return "";
 }
 
-export function senseNeed() {
-  return { eeg: false, emg: false };
+export function endingKind(flags) {
+  return flags.green === "B" ? "good" : "normal";
 }
 
-export function openGate(fillSheet, { clues, onListenRecord, onEnding, onBack }) {
-  const hasAll = hasGoodEndingClues(clues);
+/** 密碼 B 能不能用：三片碎片都在手上，而且已經拿到客廳香爐上烤出背面的字。 */
+export function canUseCodeB(flags, clueIds = []) {
+  if (flags.baked) return true;
+  // TODO：客廳的「把碎片拿去香爐烤」還沒做。等它做好、會設 flags.baked 之後，
+  // 把下面這行刪掉，密碼 B 就只認烤過的照片。現在先讓三片齊全就能用，否則好結局測不到。
+  return SHARDS.every((id) => clueIds.includes(id));
+}
+
+/** 按 # 送出。回傳 { ok, green } 或 { ok: false, wrong: true }。 */
+export function submit(entry, flags, clueIds = []) {
+  if (entry === CODE_A) return { ok: true, green: "A" };
+  if (entry === CODE_B && canUseCodeB(flags, clueIds)) return { ok: true, green: "B" };
+  return { ok: false, wrong: true };
+}
+
+/**
+ * 每一幀：累積開門的時間。
+ * level 是握力比例（0 到 1）、spot 是正在看的東西、green 是 ""／"A"／"B"。
+ * 綠燈亮著、看著門、握力夠大，就一直累積；放掉就慢慢退。回傳 { opened }。
+ */
+export function tick(mood, { dt, level, spot, green }) {
+  if (!green || spot !== "gate" || level < PUSH.lo) {
+    mood.open = Math.max(0, (mood.open || 0) - dt * DECAY);
+    return { opened: false };
+  }
+  mood.open = Math.min(PUSH.need, (mood.open || 0) + dt);
+  return { opened: mood.open >= PUSH.need };
+}
+
+/** 門隨著握力即時開合：推得愈久，門往外開得愈大。 */
+export function paintGate(view, green, mood) {
+  const ratio = green ? Math.min(1, (mood.open || 0) / PUSH.need) : 0;
+  view.style.setProperty("--gate-open", ratio.toFixed(3));
+  const door = view.querySelector(".door.north");
+  if (!door) return;
+  door.style.transform = `translate(-50%, -108%) translateZ(${DOOR_Z}px) rotateY(${-ratio * 42}deg)`;
+}
+
+export function canExit(flags, dir) {
+  return dir === "south";      // 可以退回客廳；結局由推門完成觸發，不走出口判定
+}
+
+export function line(flags, mood, spot) {
+  if (flags.green && spot === "gate") {
+    if ((mood.open || 0) > 0.05) return `推！　${mood.open.toFixed(1)} / ${PUSH.need} 秒`;
+    return "看著門，握緊拳頭，用盡全力把它推開。";
+  }
+  if (flags.green) return "綠燈亮著。站到門前，握緊拳頭把門推開。";
+  if (spot === "lock") {
+    return flags.gateFails
+      ? `電子鎖還是紅燈。已經輸錯 ${flags.gateFails} / ${MAX_FAILS} 次。`
+      : "門邊的電子鎖亮著紅燈。鍵盤上每個數字下面還印著幾個英文字母，像以前的手機。";
+  }
+  if (spot === "gate") return "厚重的雙層大門。門上貼滿符紙，一層壓著一層，像是怕裡面的東西出去，也像是怕外面的東西進來。";
+  if (spot === "cabinet") return "鞋櫃上整整齊齊擺著爸媽的鞋。最下層空著一格，那一格比其他格都小。";
+  if (spot === "luggage") return "我回家那天提進來的行李，還放在原地。拉鍊被拉開了一半。";
+  if (spot === "hooks") return "掛鉤是空的。家裡的鑰匙一向掛在這裡。";
+  if (spot === "bucket") return "傘桶裡只有一把折斷的傘。";
+  return "玄關。大門就在正前方，門邊有一道電子鎖。身後是客廳。";
+}
+
+export function actLabel(flags, spot) {
+  if (flags.green) return "";
+  if (spot === "lock") return "輸入電子鎖密碼";
+  return "";
+}
+
+export function senseNeed(flags, spot) {
+  return { eeg: false, emg: !!flags.green && spot === "gate" };
+}
+
+// 手機式鍵盤：每個數字下面印著字母。* 清除、# 確認。
+export const KEYPAD = [
+  ["1", ""], ["2", "ABC"], ["3", "DEF"],
+  ["4", "GHI"], ["5", "JKL"], ["6", "MNO"],
+  ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"],
+  ["*", "清除"], ["0", ""], ["#", "確認"],
+];
+
+/**
+ * 電子鎖的畫面。room.js 保管輸入的字串（ui.gateEntry），每按一鍵就重畫一次。
+ * ctx：{ entry, fails, green, shake, outside, onDigit, onClear, onSubmit, onClose }
+ */
+export function openLock(fillSheet, ctx) {
+  const { entry = "", fails = 0, green = "", shake = false } = ctx;
+
+  const panel = document.createElement("div");
+  panel.className = green ? "gate-lock green" : "gate-lock";
+  if (shake) panel.classList.add("shake");
+
+  const screen = document.createElement("div");
+  screen.className = "gate-screen";
+  const led = document.createElement("i");
+  led.className = "gate-led";
+  const dots = document.createElement("b");
+  dots.textContent = green ? "OPEN" : "●".repeat(entry.length);
+  screen.append(led, dots);
+
+  const pad = document.createElement("div");
+  pad.className = "gate-pad";
+  for (const [num, letters] of KEYPAD) {
+    const key = document.createElement("button");
+    key.type = "button";
+    key.className = `gate-key${num === "#" ? " enter" : ""}${num === "*" ? " clear" : ""}`;
+    const n = document.createElement("b");
+    n.textContent = num;
+    const l = document.createElement("small");
+    l.textContent = letters;
+    key.append(n, l);
+    key.disabled = !!green;
+    key.addEventListener("click", () => {
+      if (num === "*") ctx.onClear();
+      else if (num === "#") ctx.onSubmit();
+      else ctx.onDigit(num);
+    });
+    pad.append(key);
+  }
+  panel.append(screen, pad);
+
+  const status = document.createElement("p");
+  status.className = "sheet-note dial-status";
+  if (green) status.textContent = "綠燈亮了。退開一步，看著門，握緊拳頭，用盡全力把它推開。";
+  else status.textContent = `輸入密碼後按 #。已輸錯 ${fails} / ${MAX_FAILS} 次。`;
+
   const head = document.createElement("h2");
-  head.textContent = "玄關大門";
-  const p = document.createElement("p");
-  p.className = "sheet-note";
-  p.textContent = hasAll
-    ? "口袋裡的兩片全家福碎片正在發熱。你已經集齊關鍵線索，推開大門就能打破儀式、迎來好結局。"
-    : "玄關大門緊閉著。你可以遵守家規悄悄開門獨自離開（普通好結局），也可以退回客廳找齊兩片全家福碎片，或強行衝出大門。";
+  head.textContent = "玄關電子鎖";
+  const intro = document.createElement("p");
+  intro.className = "sheet-note";
+  intro.textContent = "一道裝在門框上的電子鎖。顯示窗亮著紅燈，鍵盤上每個數字下面還印著幾個英文字母，像以前的手機。";
 
-  const mkBtn = (label, primary, fn) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = primary ? "btn primary" : "btn";
-    b.textContent = label;
-    b.addEventListener("click", fn);
-    return b;
-  };
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "btn";
+  close.textContent = green ? "退開一步" : "放下";
+  close.addEventListener("click", ctx.onClose);
 
-  const listen = mkBtn("聽取父母留下的錄音", false, onListenRecord);
-  const leave = mkBtn(
-    hasAll ? "推開大門（迎來好結局）" : "悄悄開門離開（普通好結局）",
-    true,
-    () => onEnding(hasAll ? "good" : "normal"),
-  );
-  const rush = mkBtn("無視家規強行衝出（壞結局）", false, () => onEnding("bad"));
-  const back = mkBtn("退回客廳", false, onBack);
-
-  fillSheet([head, p], [listen, leave, rush, back]);
+  const bits = [head, intro, panel, status];
+  // 輸錯之後門外的回應就寫在鎖的下面（玩家這時盯著鎖，看不到畫面下方的獨白）
+  if (ctx.outside) {
+    const out = document.createElement("p");
+    out.className = "sheet-note gate-outside";
+    out.textContent = ctx.outside;
+    bits.push(out);
+  }
+  fillSheet(bits, [close]);
 }
