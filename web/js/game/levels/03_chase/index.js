@@ -66,7 +66,7 @@ export const meta = {
   folder: "03_chase",
   title: "客廳",
   mood: "dim",
-  clock: "3:33",
+  clock: "02:05",
   hx: HX,
   hz: HZ,
   arrive: { x: BACK_X, z: -HZ + 0.85, yaw: Math.PI, pitch: 0 },

@@ -2356,3 +2356,288 @@
 .note-paper p { margin: 0 0 2px; transform: skewX(-4deg); }
 .note-paper p:nth-child(3) { margin-left: 0.6em; }
 .note-paper p:last-child { margin-top: 8px; }
+/* ========== 第四關：玄關 ==========
+   小而窄的空間，唯一的光是門縫下滲進來的黃光。推門的過程中 room.js 會把 --gate-open
+   從 0 推到 1：門縫的光愈來愈亮、整間玄關跟著亮起來（好結局的晨光就是這樣進來的）。 */
+.fp.room-altar { --gate-open: 0; }
+.fp.room-altar .wall { background: linear-gradient(#1a140f, #0b0806); }
+/* 北牆被挖成左、右、門楣三塊，漸層統一從天花板往下算，三塊才接得起來、看不出縫 */
+.fp.room-altar .wall.north {
+  background: linear-gradient(#231a12, #100b08);
+  background-size: 100% 420px;
+  background-position: top left;
+  background-repeat: no-repeat;
+}
+/* 門外那片光（貼在門廊的底）：門關著時只從門縫下透出一點，推開之後整片亮起來。
+   光暈都在牆後面，被牆擋住，所以不會糊到門上 */
+.fp.room-altar .gate-out {
+  background: linear-gradient(180deg, #fff3d2 0%, #f3cf8a 42%, #cf9a3a 100%);
+  opacity: calc(0.16 + var(--gate-open) * 0.84);
+  box-shadow:
+    0 0 calc(20px + var(--gate-open) * 90px)
+    calc(6px + var(--gate-open) * 40px)
+    rgba(244, 208, 137, calc(0.2 + var(--gate-open) * 0.6));
+}
+/* 門廊的內壁：比門外暗，才看得出門洞有厚度 */
+.fp.room-altar .gate-jamb {
+  background: linear-gradient(#3a2817, #1d1309);
+  filter: brightness(calc(0.5 + var(--gate-open) * 1.5));
+}
+/* 南牆的畫〈年在一起〉：舊木框、泛黃的畫布，暗房間裡只看得到大概 */
+.fp.room-altar .gate-art {
+  background: #cdbb97;
+  border: 3px solid #4a3621;
+  box-shadow: 0 0 0 1px #241a10, 0 3px 8px rgba(0, 0, 0, 0.5);
+  display: grid;
+  place-items: center;
+  padding: 2px 3px;
+}
+.fp.room-altar .gate-art svg { width: 100%; height: 100%; display: block; }
+/* 畫底下的說明牌：只有標題 */
+.fp.room-altar .gate-plaque {
+  background: #3b2d1c;
+  color: #d8c7a4;
+  border: 1px solid #1d1510;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  letter-spacing: 1px;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* 畫底下的空相框：照片不見了，只剩襯紙上印的三個字 */
+.fp.room-altar .gate-frame {
+  background: #241c13;
+  border: 3px solid #4a3621;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.8), 0 3px 7px rgba(0, 0, 0, 0.5);
+  display: grid;
+  place-items: center;
+  color: #7d6a4b;
+  font-size: 11px;
+  letter-spacing: 2px;
+  line-height: 1;
+}
+/* 背包裡看這張畫：白底才看得清楚線條 */
+.clue-image-box.clue-svg {
+  background: #e6dcc6;
+  padding: 10px 14px;
+}
+.clue-image-box.clue-svg svg { width: 100%; height: auto; display: block; }
+/* 電子鎖上的內心話提示 */
+.gate-hint {
+  color: #e2c88a;
+  font-style: italic;
+}
+/* 收尾：鏡頭推進門外的光裡，整個畫面泛白（--gate-flash 由 room.js 每幀設定） */
+.gate-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--gate-flash, 0);
+  background: radial-gradient(circle at 50% 46%, #fffdf6 0%, #fff4d6 36%, #f7d9a0 100%);
+}
+.fp.room-altar .floor {
+  background:
+    radial-gradient(circle at 50% 10%, rgba(240, 200, 116, calc(0.1 + var(--gate-open) * 0.5)), transparent 55%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.2) 0 12px, transparent 12px 52px),
+    linear-gradient(#17120d, #0a0706);
+}
+.fp.room-altar .ceiling { background: #080605; }
+.fp.room-altar .trim { background: #140e0a; }
+.fp.room-altar .veil { opacity: calc(0.5 - var(--gate-open) * 0.46); }
+/* 玄關大門：厚重的雙層門，開門角度由 paintGate 每幀設定，所以不要再補間 */
+.fp.room-altar .door.north {
+  box-shadow: inset 0 0 0 10px #4a3020, inset 0 0 36px rgba(0, 0, 0, 0.55);
+  transform-origin: 0 50%;
+  transition: none;
+}
+.fp.room-altar .door.south { filter: brightness(0.45); }
+
+/* 門上貼滿的符紙：一層壓著一層，貼得歪歪斜斜 */
+.gate-seal {
+  position: absolute;
+  width: 32%;
+  height: 23%;
+  background: linear-gradient(#e7cb86, #bd9647);
+  box-shadow: inset 0 0 0 2px #7a1c14, 0 2px 5px rgba(0, 0, 0, 0.55);
+}
+.gate-seal::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 14%;
+  width: 4px;
+  height: 68%;
+  margin-left: -2px;
+  background: #7a1c14;
+  box-shadow: 9px 13px 0 -1px #7a1c14;
+}
+
+/* 門縫下滲進來的黃光 */
+.gate-glow {
+  background: linear-gradient(#f4d089, #b8821e);
+  box-shadow:
+    0 0 calc(16px + var(--gate-open) * 90px)
+    calc(5px + var(--gate-open) * 44px)
+    rgba(240, 200, 116, calc(0.28 + var(--gate-open) * 0.62));
+  animation: gate-breathe 4.2s ease-in-out infinite;
+}
+@keyframes gate-breathe {
+  0%, 100% { opacity: calc(0.62 + var(--gate-open) * 0.38); }
+  50% { opacity: calc(0.42 + var(--gate-open) * 0.58); }
+}
+
+/* 牆上的電子鎖：深灰面板、一顆狀態燈、下面十二個鍵的凹痕（真正能按的鍵盤在 sheet 裡） */
+.lock-panel {
+  background: linear-gradient(#2b2724, #16130f);
+  box-shadow: inset 0 0 0 2px #3f3a33, 0 3px 8px rgba(0, 0, 0, 0.5);
+  border-radius: 3px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lock-led {
+  height: 9px;
+  border-radius: 1px;
+  background: #4a0f0a;
+  box-shadow: 0 0 7px 2px rgba(178, 42, 28, 0.7);
+}
+.fp.room-altar .lock-led { animation: lock-idle 2.4s ease-in-out infinite; }
+@keyframes lock-idle { 50% { box-shadow: 0 0 4px 1px rgba(178, 42, 28, 0.4); } }
+.lock-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+.lock-grid b { background: #211d1a; box-shadow: inset 0 0 0 1px #35302a; }
+
+/* 鞋櫃：三層，最下層那一格明顯比其他格小，而且空著 */
+.shoecab { background: linear-gradient(#36281c, #1b1410); }
+.shoecab.top { background: linear-gradient(#3d2e20, #241a13); }
+.shoecab.west {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  background: linear-gradient(#2e2219, #17110d);
+}
+.shoe-rows { display: flex; flex-direction: column; gap: 3px; height: 100%; }
+.shoe-rows i {
+  flex: 1;
+  background:
+    linear-gradient(90deg, #151110 0 22%, #2a211c 22% 30%, #151110 30% 58%, #2a211c 58% 66%, #151110 66%),
+    #0e0b09;
+  box-shadow: inset 0 0 0 1px #3a2d22;
+}
+/* 最下層：格子比較矮，而且裡面什麼都沒有 */
+.shoe-rows i.small-slot {
+  flex: 0 0 24%;
+  background: #0a0807;
+  box-shadow: inset 0 0 0 1px #3a2d22, inset 0 4px 10px rgba(0, 0, 0, 0.8);
+}
+
+/* 行李箱：拉鍊開了一半 */
+.luggage { background: linear-gradient(#2a2d34, #141619); }
+.luggage.top { background: linear-gradient(#32353d, #1b1e22); }
+.luggage.west {
+  background: linear-gradient(#2d3037, #16181c);
+  box-shadow: inset 0 0 0 2px #3c4149;
+}
+.luggage.west i {
+  position: absolute;
+  left: 12%;
+  top: 42%;
+  width: 62%;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, #6b7079 0 3px, transparent 3px 5px);
+}
+
+/* 西牆的鑰匙掛鉤（空的） */
+.keyhooks {
+  background: linear-gradient(#3a2b1e, #211810);
+  box-shadow: inset 0 0 0 1px #4d3a28;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+}
+.keyhooks i {
+  width: 3px;
+  height: 7px;
+  margin-bottom: -5px;
+  border-radius: 0 0 2px 2px;
+  background: #8c8478;
+}
+
+/* 門邊的傘桶與折斷的傘 */
+.bucket { background: linear-gradient(#262120, #121010); }
+.bucket.top { background: #0c0a0a; box-shadow: inset 0 0 0 3px #2e2827; }
+.brokenbrolly { background: linear-gradient(#2a2430, #16131a); }
+
+/* ---- 電子鎖的操作畫面（sheet 裡） ---- */
+.gate-lock {
+  max-width: 300px;
+  margin: 10px auto 4px;
+  padding: 12px;
+  background: linear-gradient(#211d1a, #110e0c);
+  border: 1px solid rgba(216, 178, 76, 0.35);
+}
+.gate-lock.green { border-color: #3f8f4a; }
+.gate-lock.shake { animation: shake 0.35s linear; }
+.gate-screen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  background: #0b0a09;
+  box-shadow: inset 0 0 0 1px #35302a, inset 0 0 18px rgba(0, 0, 0, 0.8);
+}
+.gate-screen b {
+  flex: 1;
+  color: var(--cinnabar);
+  font: 700 20px var(--sans);
+  letter-spacing: 0.3em;
+  text-shadow: 0 0 10px rgba(178, 42, 28, 0.8);
+}
+.gate-lock.green .gate-screen b { color: #6cc47a; text-shadow: 0 0 12px rgba(80, 200, 110, 0.7); }
+.gate-led {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--cinnabar);
+  box-shadow: 0 0 10px 3px rgba(178, 42, 28, 0.8);
+}
+.gate-lock.green .gate-led { background: #4fbf63; box-shadow: 0 0 12px 4px rgba(79, 191, 99, 0.8); }
+.gate-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.gate-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 52px;
+  background: linear-gradient(#2b2724, #1a1613);
+  border: 1px solid #3f3a33;
+  color: var(--bone);
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.gate-key b { font: 700 19px var(--sans); line-height: 1; }
+.gate-key small { color: var(--ash); font: 400 9px var(--sans); letter-spacing: 0.12em; line-height: 1; min-height: 9px; }
+.gate-key:hover:not(:disabled) { border-color: var(--candle); box-shadow: 0 0 10px rgba(243, 206, 133, 0.3); }
+.gate-key:active:not(:disabled) { background: #151211; }
+.gate-key:disabled { opacity: 0.4; cursor: default; }
+.gate-key.enter b { color: #6cc47a; }
+.gate-key.clear b { color: var(--cinnabar); }
+/* 輸錯之後門外的回應 */
+.gate-outside {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(178, 42, 28, 0.35);
+  color: var(--cinnabar);
+  text-align: center;
+}

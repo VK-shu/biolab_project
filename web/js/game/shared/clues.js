@@ -103,6 +103,16 @@ export const MOTHER_DIARY = [
   "宇安還在等著我們。他什麼都不知道，也不應該因為我們的遺憾而受到傷害。",
   "等這一切結束，我們再一起去接他回家吧。",
 ];
+// 玄關南牆那張畫〈年在一起〉。七段顯示器的 5225121 緊貼著排，
+// 相鄰數字的筆畫併成同一條線（上排 2|5 之間、下排 5|2 與 1|2 之間各併一處），
+// 所以看起來只剩一堆橫豎線。標題「年在一起」＝「黏在一起」的諧音，就是解法提示。
+export const PAINTING_SVG = `<svg viewBox="0 0 416 112" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <g stroke="#2b2118" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M12 12H236M292 12H348M12 56H236M292 56H348M12 100H236M292 100H348"/>
+    <path d="M12 12V56M124 12V56M180 12V56M292 12V56M348 12V56M404 12V56"/>
+    <path d="M68 56V100M124 56V100M236 56V100M292 56V100M404 56V100"/>
+  </g>
+</svg>`;
 
 export const CLUES = [
   {
@@ -232,13 +242,12 @@ export const CLUES = [
     text: MOTHER_DIARY.join("\n\n"),
   },
   {
-    id: "altar_record",
+    id: "foyer_painting",
     level: "第四關 · 玄關",
-    title: "父母留下的錄音",
-    summary: "玄關留下的最後一段錄音（劇本錄音／圖片待補）。",
-    text: "玄關桌邊留下的錄音裝置。之後放入正式錄音檔後，點開即可直接播放父母留下的真相。",
-    image: "/assets/clues/l4_record.png",
-    audio: "/assets/audio/l4_record.mp3",
+    title: "〈年在一起〉",
+    summary: "玄關西牆的畫，只有幾道橫線和豎線。說明牌只寫了標題，底下掛著一個空相框。",
+    text: "畫面上只有幾道橫線和豎線，一樣粗，排得整整齊齊，看不出畫的是什麼。\n\n畫框下方的說明牌上只寫了標題：年在一起。\n\n再下面掛著一個空的相框，裡面沒有照片，只有印在襯紙上的三個字：全家福。",
+    svg: PAINTING_SVG,
   },
 ];
 
@@ -263,17 +272,12 @@ export function clueOf(id) {
   return CLUES.find((c) => c.id === id) || null;
 }
 
-// 三片全家福碎片：走廊牆洞（爸爸和我）、客廳茶壺底下（空著的右側）、客廳香爐（媽媽）。
-// id 與名字跟玄關那一關（scene4 分支）一致，那邊會用 hasAllShards 和拼好烤過的 photo_whole。
+// 三片全家福碎片。好結局的條件已經改成「在玄關輸入密碼 B」，
+// 這個函式只用來判斷碎片有沒有收齊（提示文字、客廳的「拿去烤」會用到）。
 export const SHARD_IDS = ["photo_shard_1", "photo_shard_2", "photo_shard_3"];
 
 export function hasAllShards(clueIds = []) {
   return SHARD_IDS.every((id) => clueIds.includes(id));
-}
-
-// 目前的玄關（還沒合併 scene4 之前）：三片都收齊就走好結局
-export function hasGoodEndingClues(clueIds = []) {
-  return hasAllShards(clueIds);
 }
 
 /** 渲染單筆線索的圖片與錄音播放器；若檔案尚未放入 assets/，會顯示清楚的預留提示。 */
@@ -281,6 +285,14 @@ export function renderClueMedia(clue) {
   const wrap = document.createElement("div");
   wrap.className = "clue-media";
   let audioEl = null;
+
+  // 直接用程式畫的線索（玄關那張畫）：沒有圖檔，SVG 就是內容
+  if (clue.svg) {
+    const frame = document.createElement("div");
+    frame.className = "clue-image-box clue-svg";
+    frame.innerHTML = clue.svg;
+    wrap.append(frame);
+  }
 
   if (clue.image) {
     const frame = document.createElement("div");
@@ -387,12 +399,12 @@ export const ENDINGS = {
     eyebrow: () => "06:02",
     title: "普通好結局 · 獨自逃離",
     body: () => [
-      "你屏住呼吸，將最後一道門鎖輕輕轉開。這一次，你沒有製造出任何多餘的聲響，順著門縫側身滑出了玄關大門，並反手將門輕輕帶上。",
+      "你咬緊牙關，用盡全力把那扇貼滿符紙的大門推開。門板發出一聲沉悶的呻吟，一張張符紙應聲撕裂、飄落，你沒有回頭，側身擠出門縫就往外衝。",
       "夜風微涼，小鎮熟悉的柏油路與路燈終於出現在眼前。你沿著街道一路狂奔，直到再也看不見那棟透著暗紅燭光的房子，才扶著路邊的電線桿劇烈喘息。口袋裡的手機震動了一下，消失已久的訊號格一格格恢復，螢幕上顯示的時間是正常跳動的 06:02。",
       "你活下來了。你顫抖著回頭望向那棟隱沒在晨霧中的家——大門緊閉，窗戶依然被黑布死死封住，沒有人追出來。你永遠不會知道這半年來父母究竟遭遇了什麼、昨晚門外徘徊的又是什麼東西，你只知道，那個家已經永遠回不去了。",
       "這樣真的好嗎？父母怎麼辦……",
     ],
-    system: "你遵守了規則，成功逃離了《異變之家》。（提示：客廳還有兩片全家福碎片尚未集齊）",
+    system: "你遵守了規則，成功逃離了《異變之家》。（提示：走廊與客廳一共藏著三片全家福碎片，拼起來烤過之後會有別的開門方式）",
     canContinue: false,
   },
   good: {
@@ -400,7 +412,7 @@ export const ENDINGS = {
     title: "好結局 · 打破束縛",
     body: () => [
       "你深吸一口氣，握緊拳頭，用盡全力將玄關大門猛地向外推開！刺眼卻溫暖的清晨陽光瞬間傾瀉而入，劃破了客廳裡濃稠得化不開的暗紅燭光。",
-      "就在大門敞開的這一秒，你剛才拿走的全家福碎片——那張寫著父母生辰的碎片——在陽光照射下無火自燃，瞬間化作一縷青煙消散。客廳窗戶上的黑布也隨之脫落。",
+      "就在大門敞開的這一秒，那張臉被塗掉的異常全家福在陽光下自燃化作青煙，而你拼好的「正常全家福」則完好無損地留在手中。客廳窗戶上的黑布也隨之脫落。",
       "整棟客廳依然空蕩蕩的，但原本壓在空氣中的那股死寂與壓迫感已經徹底消失。你握緊手機，看見螢幕上的訊號格重新恢復滿格，幾秒後，手機突然震動了一下——螢幕上跳出了母親發來的未讀訊息與一通未接來電，顯示他們昨晚就已經在鎮上的親戚家裡，完全不明白你為什麼一個人在家。",
       "你站在門口，回頭看了一眼沐浴在晨光中、恢復正常的客廳，依然說不清昨晚那道黑影究竟是什麼，但你知道這場噩夢已經結束了。你轉身大步跨出玄關大門，朝著小鎮亮起燈火的街道跑去。",
     ],
