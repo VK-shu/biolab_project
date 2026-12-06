@@ -46,7 +46,7 @@ function reshapeWindows(chart) {
 //   左邊（西）走得到盡頭：盡頭是一面牆，左手邊（南牆）開了一個轉角，轉進去是 5 公尺長的窄走道，盡頭是客廳的門口，
 //   暗紅的燭光從門口透出來，只照亮轉角附近，走廊其他地方仍然很暗；走進轉角就到客廳。
 //   右邊（東）的黑暗裡多了一面鏡子，照不出人。正對鏡子靜止 4 秒，鏡面會浮現泛黃的雙胞胎超音波照片，
-//   2 秒後消失；繼續盯著，每隔 4 秒又會再浮現一次。
+//   約 3 秒後消失；繼續盯著，每隔 4 秒又會再浮現一次。
 // 燈下的牆：螢幕正下方有個拳頭大的破洞可以伸手進去摸（機率抽獎，第三次必定摸到全家福碎片）；
 // 其他白牆拿著鉛筆可以點，會跳出「媽媽說不要亂畫牆壁。」
 const HX = 16;         // 走廊東西向半長（公尺）；牆會一直延伸進黑暗裡
@@ -190,6 +190,8 @@ export function target(pose, flags = {}) {
   if (north && Math.abs(pose.x) < 1.0) return pose.pitch < -0.3 ? "hole" : "panel";
   if (flags.diary && pose.x > MIRROR_X - 3 && Math.abs(wrap(yaw - Math.PI / 2)) < 0.6) return "mirror";
   if (flags.diary && pose.z > HZ - PAD + 0.01) return Math.abs(wrap(yaw - Math.PI)) < 1.2 ? "passage" : "passage-back";
+  // 站在盡頭、轉頭看進轉角：看到的就是那條窄走道
+  if (flags.diary && pose.x < END_X + 2.5 && south) return "passage";
   if (flags.diary && pose.x < END_X + 2.5 && Math.abs(wrap(yaw + Math.PI / 2)) < 0.9) return "corner";
   if ((north || south) && Math.abs(pose.x) < 4) return "wall";
   return "";
@@ -219,7 +221,7 @@ export function line(flags, mood, spot = "", hasPencil = false) {
   if (mood.rhythm === "fail") return "沒過。再來一次。";
   if (spot === "mirror") return "走廊盡頭的牆上掛著一面鏡子，卻照不出你的樣子。";
   if (!flags.diary && mood.bumpX > 0) return "再往前全是黑的。走了幾步，好像又回到原地。";
-  if (!flags.beat && (mood.age || 0) < 4) return "身後的房門「砰」地一聲，自己鎖上了。";
+  if (mood.slam && (mood.age || 0) < 4) return "身後的房門「砰」地一聲，自己鎖上了。";
   if (spot === "hole") return "螢幕正下方的牆上破了一個拳頭大的洞，裡面黑漆漆的。";
   if (spot === "wall") return hasPencil ? "斑駁的白色油漆牆。口袋裡的鉛筆好像可以在上面畫點什麼。" : "斑駁的白色油漆牆。";
   if (spot === "passage") return "窄窄的走道盡頭是客廳的門口，暗紅的燭光一晃一晃的。";
@@ -228,9 +230,11 @@ export function line(flags, mood, spot = "", hasPencil = false) {
   if (flags.diary) return "左邊盡頭的轉角透出微弱的燭光。另一頭的黑暗裡好像多了什麼。";
   if (flags.beat) return spot === "panel" ? "螢幕解鎖了，桌面上只有三個資料夾。" : "螢幕解鎖了。";
   if (spot === "panel") {
-    return flags.lid
-      ? "蓋子掀開了。底下的螢幕閃著微弱的雪花。螢幕下方的牆上好像破了個洞。"
-      : "牆上嵌著家裡的中控螢幕，被一個蓋子罩住，蓋子上掛著三位數的鎖。";
+    if (!flags.lid) return "牆上嵌著家裡的中控螢幕，被一個蓋子罩住，蓋子上掛著三位數的鎖。";
+    // 破洞已經摸過的話就不用再提
+    return flags.holeTries
+      ? "蓋子掀開了。底下的螢幕閃著微弱的雪花。"
+      : "蓋子掀開了。底下的螢幕閃著微弱的雪花。螢幕下方的牆上好像破了個洞。";
   }
   if (flags.lid) return "螢幕的蓋子已經打開了。";
   return "走廊只有一盞燈，一直在閃。燈下的牆上好像嵌著什麼。";

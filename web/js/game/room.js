@@ -48,12 +48,18 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     baked: !!save.flags?.baked,   // 客廳：三片全家福碎片拼好、在香爐上烤出了字（玄關的密碼 B 要用）
     holding: save.flags?.holding === "incense" ? "incense" : "",   // 手上拿著的東西（目前只有香）
     incenseLit: !!save.flags?.incenseLit,                          // 手上那炷香點著了
+    planted: !!save.flags?.planted,                                // 拜完之後那炷香插進香爐了
     // 玄關：green 是電子鎖的綠燈（""／"A"／"B"）、gateFails 是密碼輸錯次數
     green: save.flags?.green || "",
     gateFails: Number(save.flags?.gateFails || 0),
   };
   const clues = new Set(Array.isArray(save.clues) ? save.clues : []);
   if (clues.delete("photo_shard_dad")) clues.add("photo_shard_1");
+  // 壞結局輪迴回到臥室時背包會保留線索：已經在背包裡的東西，房間裡對應的地方也要是「拿過了」，
+  // 不然會出現背包裡有綠符、抽屜卻又鎖著，或全家福在口袋裡、黑布還蓋著的情況
+  if (clues.has("green_charm")) { flags.drawer = true; flags.charm = true; }
+  if (clues.has("family_photo")) flags.photo = true;
+  if (clues.has("photo_whole")) flags.baked = true;   // 烤過的全家福還在背包裡：玄關的密碼 B 照樣認得
   let activeMedia = null;
   function stopMedia() {
     activeMedia?.stop?.();
@@ -268,6 +274,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     dialHold: 0,
     dialLocked: false,
     rhythm: flags.beat ? "done" : "",
+    // 走廊：剛從臥室的門走出來（站在出生點上）才有「身後的門砰一聲鎖上」；讀檔接著玩不會再響一次
+    slam: roomId === "corridor" && !flags.beat && Math.hypot(pose.x - spec.arrive.x, pose.z - spec.arrive.z) < 0.05,
     caught: false,
     passed: flags.hid,
     shade: roomId === "parlor" && !flags.shade ? "show" : "",   // 客廳門口的黑影：show → gone
@@ -338,7 +346,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
 
   // 走廊的節奏遊戲不再一進來就自動開始：要玩家自己按「開始節奏」（之後改成點牆上的螢幕）。
   // 這一下點擊也讓瀏覽器允許播放音樂。剛踏進走廊時，身後的房門砰一聲自己鎖上。
-  if (roomId === "corridor" && !flags.beat) {
+  if (mood.slam) {
     setTimeout(() => { if (running) { tone(52, 0.45, "sine", 0.16); tone(110, 0.12, "triangle", 0.05); } }, 250);
   }
   // 剛走進玄關：門外本來就有很輕的啜泣聲。只是氣氛，不是關卡。
@@ -346,7 +354,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     setTimeout(() => {
       if (!running) return;
       sob();
-      if (!sheetKind) { announced = ""; prompt.textContent = gate.ARRIVE_LINE; }
+      // 下方提示每一幀都會照 gate.line() 重寫，所以這句改用浮動提示，才不會一閃就被蓋掉
+      if (!sheetKind) showToast(gate.ARRIVE_LINE, 4500);
     }, 700);
   }
 
@@ -512,6 +521,14 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
           flags.hid = true;
           mood.kneel = "";
           pose.pitch = 0;   // 站起來，視線回到前方
+          // 拜完把手上那炷香插進香爐（香就用掉了）
+          if (flags.holding === "incense") {
+            flags.holding = "";
+            flags.incenseLit = false;
+            flags.planted = true;
+            clues.delete("incense");
+            showToast(chase.TOUCH_TEXT.plant, 3600);
+          }
           changed = true;
           chime();
         }
@@ -576,6 +593,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     view.classList.toggle("lit", roomId === "bedroom" && flags.lit);
     view.classList.toggle("open", roomId === "bedroom" && flags.door);
     view.classList.toggle("took-pencil", clues.has("pencil"));
+    view.classList.toggle("incense-planted", roomId === "parlor" && !!flags.planted);
     view.classList.toggle("drawer-open", roomId === "bedroom" && (flags.drawer || flags.charm));
     view.classList.toggle("cloth-lifted", roomId === "bedroom" && flags.photo);
     // 走廊：蓋子掀開；頂燈用閃法打出蓋子的密碼，熄的時候整條走廊跟著黑，每熄一下有很輕的喀聲
@@ -593,7 +611,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (flags.photo) heldItems.push("全家福");
     if (flags.charm && !flags.stuck) heldItems.push("綠符");
     if (clues.has("pencil")) heldItems.push("鉛筆");
-    pocket.textContent = heldItems.join(" · ");
+    // 只在臥室、走廊顯示（客廳之後東西都在背包裡，手上的香另外畫出來；這裡的「全家福」是臥室那張偽全家福，容易跟碎片搞混）
+    pocket.textContent = roomId === "bedroom" || roomId === "corridor" ? heldItems.join(" · ") : "";
     const mark = view.querySelector(".door-mark.green");
     if (mark) mark.classList.toggle("on", flags.stuck);
     const northDoor = view.querySelector(".door.north");
@@ -623,7 +642,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     } else if (roomId === "altar") {
       actLabel = gate.actLabel(flags, target);
     }
-    act.hidden = !actLabel || !!sheetKind || overlayBusy;
+    act.hidden = !actLabel || !!sheetKind || overlayBusy || menuOpen;
     if (actLabel) act.textContent = actLabel;
     if (line !== announced) {
       announced = line;
@@ -664,7 +683,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     else if (sheetKind === "door" && !mood.peek) prog = mood.see;
     else if (dialOpen()) prog = mood.dial;
     else if (need.emg && target === "door") prog = mood.push;
-    else if (roomId === "parlor" && mood.pray > 0) prog = mood.pray / chase.PRAY_S;
+    else if (roomId === "parlor" && mood.kneel === "chase" && mood.pray > 0) prog = mood.pray / chase.PRAY_S;
     else if (roomId === "altar" && flags.green && mood.open > 0) prog = mood.open / gate.PUSH_S;
     task.hidden = prog == null || prog < 0.02;
     if (prog != null) taskFill.style.width = `${Math.round(prog * 100)}%`;
@@ -700,6 +719,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       mood.caught = false;
       view.classList.remove("caught");
       announced = "";
+      // 下方那句只亮不到一秒，被退回門口之後再留一下，讓玩家看得懂發生什麼事
+      showToast(`祂抓住你了（失誤 ${flags.caughtCount} / ${chase.MAX_CAUGHT}）。你被退回客廳門口。`, 4000);
     }, 900);
   }
 
@@ -1487,6 +1508,15 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   // 跪墊：跪下、面向神明桌，四周沙沙作響，接著黑影從牌位後面浮出來，開始追擊
   function kneelDown() {
     if (mood.kneel || flags.hid) return;
+    // 一定要手上拿著點著的香才能跪下祈禱（沒拿、還在背包、還沒點，各給一句提示）
+    if (flags.holding !== "incense") {
+      showToast(clues.has("incense") ? chase.TOUCH_TEXT.kneelBag : chase.TOUCH_TEXT.kneelEmpty, 3200);
+      return;
+    }
+    if (!flags.incenseLit) {
+      showToast(chase.TOUCH_TEXT.kneelUnlit, 3200);
+      return;
+    }
     Object.assign(pose, chase.KNEEL);
     mood.kneel = "scratch";
     mood.blinks = 0;

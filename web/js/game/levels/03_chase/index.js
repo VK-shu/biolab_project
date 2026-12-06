@@ -17,7 +17,8 @@
 //   三片碎片（走廊牆洞的是（一））都在身上時，放到香爐上烤 → 拼好的全家福，背面浮出字（玄關的密碼 B 要用）；
 //   神明桌抽屜 → 爸爸的便條；小茶几底下的陰影裡掉著媽媽的日記（很暗，放大視角才容易發現）。
 // 待決定（之後再回來看）：神明桌右邊抽屜要放什麼（待討論、待設計；玄關的畫已經能解出 5225121，先維持拉不開）；
-//   拿在手上、點著的香對祈禱有沒有影響（現在只是拿著）；沒跪下就拿不到香爐裡媽媽的碎片。
+//   沒跪下就拿不到香爐裡媽媽的碎片。
+// 跪墊：一定要手上拿著點著的香才能跪下祈禱。
 // 香：從香筒抽一炷，可以拿在手上或收進背包（背包裡也能拿出來）；拿在手上時對著神明桌的蠟燭可以點香，
 //   點著的香頭會紅、冒一縷細煙；跪下時香會移到畫面正中間，像雙手捧著香。
 
@@ -303,6 +304,10 @@ function buildAltar(world) {
   box(world, "burner", LO.x - 0.02, ALTAR_Z, 0.22, 0.13, 0.22, top);
   // 三炷香歪歪斜斜地插著，煙卻筆直往上
   [[-0.065, -13], [0, 5], [0.06, 17]].forEach(([dz, tilt]) => world.append(...incense(LO.x - 0.02, ALTAR_Z + dz, top + 0.12, tilt)));
+  // 祈禱完插進去的那一炷：直直的、剛點著（平常藏著，.incense-planted 時才出現）
+  const planted = incense(LO.x + 0.02, ALTAR_Z + 0.03, top + 0.12, -2);
+  planted.forEach((el) => el.classList.add("planted-stick"));
+  world.append(...planted);
   // 燒到一半的白蠟燭（拿著香時可以湊過去點香）
   ALTAR_CANDLES.forEach(([cx, cz, y, tall]) => world.append(candle(cx, cz, y, tall, 1)));
   // 香筒：插著一把還沒點的香
@@ -540,7 +545,11 @@ export const TOUCH_TEXT = {
   teapot: "你把茶壺提起來，底下黏著那張相片，被冷茶浸得皺皺的。",
   tvDead: "按了好幾下開關，電視一點反應都沒有。",
   hold: "從香筒裡抽了一炷香，拿在手上。",
+  kneelEmpty: "空著手跪下好像不太對。神明桌上插著一筒香。",
+  kneelBag: "香還收在背包裡。拿在手上，再跪下。",
+  kneelUnlit: "手上的香還沒點著。旁邊的蠟燭還燒著。",
   light: "香頭湊到燭火上，慢慢紅了起來，冒出一縷細細的煙。",
+  plant: "你站起來，把手上的香插進香爐裡。",
 };
 
 export function line(flags, mood, spot, relaxing, clues = []) {

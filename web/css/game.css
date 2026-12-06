@@ -1,6 +1,8 @@
 /* 正式遊戲。色調沿用訊號測試那套：暗房、符紙、燭光。房間陳設之後再加。 */
 
 .game-body { display: block; height: 100%; overflow: hidden; }
+/* 捲軸：細、暗金色，不要瀏覽器預設那條白的 */
+.game-body * { scrollbar-width: thin; scrollbar-color: rgba(201, 168, 106, 0.4) transparent; }
 .game-body #app { position: relative; height: 100%; min-height: 100%; }
 
 .title-screen {
@@ -11,6 +13,7 @@
   justify-content: center;
   height: 100%;
   padding: 8vh 6vw;
+  overflow-y: auto;   /* 筆電螢幕比較矮時（例如校正頁），內容超出還捲得到最下面的按鈕 */
 }
 .game-title {
   display: flex;
@@ -635,7 +638,7 @@
 .result-stats dt { color: #8f7d69; letter-spacing: 0.2em; }
 .result-stats dd { margin: 0; color: #e6d6c2; font-variant-numeric: tabular-nums; }
 .result-actions { display: flex; gap: 10px; justify-content: center; }
-.result-actions .btn { margin: 0; }
+.result-actions .btn { margin: 0; white-space: nowrap; flex: 0 0 auto; }
 .rhythm-overlay.intro .challenge { visibility: hidden; }
 
 /* 開場時整塊螢幕是近乎全黑的暗紅，像心跳一樣慢慢明暗 */
@@ -876,13 +879,13 @@
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 50%, rgba(110, 0, 0, 0.35), #000 72%);
 }
-.ghost {
+.scare-ghost {
   height: 118%;
   aspect-ratio: 3 / 4;
   filter: contrast(1.35) drop-shadow(-7px 0 0 rgba(255, 0, 0, 0.55)) drop-shadow(7px 0 0 rgba(0, 230, 255, 0.4));
   animation: ghost-slam 1s cubic-bezier(0.2, 0.9, 0.2, 1) forwards, ghost-jitter 0.05s steps(2, end) infinite;
 }
-.ghost .ghost-face { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scare-ghost .ghost-face { display: block; width: 100%; height: 100%; object-fit: cover; }
 @keyframes ghost-slam {
   0% { transform: scale(0.35); opacity: 0; }
   6% { transform: scale(1.18); opacity: 1; }
@@ -898,7 +901,7 @@
     #2a0606;
   animation: screen-snow 0.07s steps(2, end) infinite;
 }
-.scare.leave .ghost { animation: ghost-tear 0.5s steps(1, end) forwards; }
+.scare.leave .scare-ghost { animation: ghost-tear 0.5s steps(1, end) forwards; }
 @keyframes ghost-tear {
   0% { clip-path: inset(0 0 62% 0); translate: -24px 0; opacity: 1; }
   20% { clip-path: inset(30% 0 30% 0); translate: 30px 0; }
@@ -1332,7 +1335,39 @@
 .bag-item small { color: var(--ash); font-family: var(--sans); font-size: 11px; }
 .bag-item b { color: var(--candle); font-size: 16px; letter-spacing: 0.08em; }
 .bag-item span { color: var(--bone); font-family: var(--sans); font-size: 12px; opacity: 0.85; }
-.ending-panel { max-width: 560px; max-height: 86vh; overflow-y: auto; }
+/* 結局：只有一欄（主選單是左邊大標題、右邊選單兩欄，結局沿用會被擠成很窄的一條） */
+/* 結局：文字在面板裡捲動，外框的上下留白收小，88vh 的面板才放得下、外面不會再多一條捲軸 */
+.title-screen.ending { grid-template-columns: minmax(0, 620px); padding-block: 5vh; }
+.ending-panel { width: 100%; max-width: 620px; max-height: 88vh; overflow-y: auto; padding: 0 6px 6px 0; }
+.ending-panel .menu-note { font-size: 15px; line-height: 1.85; }
+.ending-art { display: block; width: 100%; max-height: 34vh; object-fit: cover; border-radius: 2px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+.ending-photo { display: block; width: min(320px, 80%); margin: 4px auto 6px; rotate: -1.5deg; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55); }
+.ending-alarm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  margin: 4px 0 10px;
+  padding: 14px 26px 10px;
+  border-radius: 6px;
+  background: linear-gradient(#141414, #070707);
+  box-shadow: inset 0 0 0 2px #222, 0 0 40px rgba(255, 40, 30, 0.12);
+  color: #ff3a2e;
+}
+.ending-alarm b {
+  font: 700 46px "Consolas", "Courier New", monospace;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 6px rgba(255, 60, 40, 0.9), 0 0 18px rgba(255, 40, 30, 0.45);
+  animation: alarm-flicker 4s steps(1, end) infinite;
+}
+.ending-alarm small { font: 700 12px var(--sans); letter-spacing: 0.5em; text-shadow: 0 0 4px rgba(255, 60, 40, 0.8); }
+.ending-alarm small i { font-style: normal; opacity: 0.12; text-shadow: none; }
+@keyframes alarm-flicker {
+  0%, 92%, 100% { opacity: 1; }
+  94% { opacity: 0.35; }
+  96% { opacity: 0.9; }
+}
 .ending-sys { margin: 8px 0 4px; color: var(--candle); font-family: var(--sans); font-size: 14px; line-height: 1.6; }
 .dial.shake { animation: shake 0.35s linear; }
 @keyframes shake {
@@ -1530,7 +1565,29 @@
     linear-gradient(90deg, transparent calc(50% - 1px), rgba(0, 0, 0, 0.6) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
     linear-gradient(#3a2c22, #1c140f);
 }
-.paper-corner { background: #d8b24c; }
+/* 衣櫃門把：兩根舊銅把手，在門縫兩邊 */
+.wardrobe.north::before, .wardrobe.north::after {
+  content: "";
+  position: absolute;
+  top: 47%;
+  width: 3%;
+  height: 7%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #2a1d12, #6b5233 45%, #3a2a1a);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.55);
+}
+.wardrobe.north::before { left: 42%; }
+.wardrobe.north::after { right: 42%; }
+/* 門縫裡夾著的一角黃紙：邊緣是撕過的，看得到一小截紅色的符筆 */
+.paper-corner { background: #c9ab5c; }
+.paper-corner.north {
+  background:
+    linear-gradient(172deg, transparent 38%, rgba(150, 26, 14, 0.85) 38% 46%, transparent 46%),
+    linear-gradient(96deg, transparent 58%, rgba(150, 26, 14, 0.7) 58% 66%, transparent 66%) 0 70% / 100% 30% no-repeat,
+    linear-gradient(#e2c879, #c7a24e);
+  clip-path: polygon(8% 0, 100% 4%, 92% 30%, 100% 52%, 86% 100%, 22% 94%, 0 70%, 12% 40%);
+  box-shadow: inset 0 -6px 6px rgba(60, 40, 10, 0.35);
+}
 /* 黑布右下角翹起：布本身切掉一角，翹起來的那塊（布的背面）摺在上面；掀過之後翹得更開 */
 .cloth {
   --curl: 44px;
@@ -2077,6 +2134,9 @@
   filter: blur(0.9px);
   animation: smoke-breathe 3.4s ease-in-out infinite;
 }
+/* 祈禱完插進香爐的那一炷：平常不出現 */
+.prop.planted-stick { display: none; }
+.fp.incense-planted .prop.planted-stick { display: block; }
 @keyframes smoke-breathe {
   0%, 100% { opacity: 0.7; }
   50% { opacity: 1; }
@@ -2640,4 +2700,80 @@
   border-top: 1px solid rgba(178, 42, 28, 0.35);
   color: var(--cinnabar);
   text-align: center;
+}
+/* ==== 開場的背景故事 ====
+   全黑的畫面，一頁一頁浮現段落；家規那頁的三條用紅色的序號，像被逐條交代 */
+.prologue {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 8vh 8vw;
+  background: radial-gradient(ellipse at 50% 60%, #120c08, #050403 75%);
+  color: var(--bone);
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.9s ease;
+}
+.prologue.fade-out { opacity: 0; }
+.prologue-page { width: min(640px, 100%); }
+.prologue-line {
+  margin: 0 0 1.4em;
+  font-size: 17px;
+  line-height: 2;
+  letter-spacing: 0.04em;
+  text-indent: 2em;
+  transition: opacity 1.4s ease, translate 1.4s ease;
+}
+.prologue-title {
+  margin: 0 0 1em;
+  color: var(--candle);
+  font-size: 22px;
+  letter-spacing: 0.5em;
+  text-align: center;
+  transition: opacity 1.2s ease;
+}
+.prologue-rules { margin: 0; padding: 0; list-style: none; counter-reset: rule; }
+.prologue-rules li {
+  position: relative;
+  margin: 0 0 1.3em;
+  padding: 0.2em 0 0.2em 3.2em;
+  border-left: 1px solid rgba(178, 42, 28, 0.55);
+  font-size: 18px;
+  line-height: 1.9;
+  letter-spacing: 0.06em;
+  counter-increment: rule;
+  transition: opacity 1.4s ease, translate 1.4s ease;
+}
+.prologue-rules li::before {
+  content: counter(rule, cjk-ideographic);
+  position: absolute;
+  left: 0.9em;
+  top: 0.2em;
+  color: #c0392b;
+  font-weight: 700;
+}
+.prologue-end {
+  margin: 2.2em 0 0;
+  color: var(--candle);
+  font-size: 19px;
+  letter-spacing: 0.12em;
+  text-align: center;
+  transition: opacity 2s ease;
+}
+.prologue .waiting { opacity: 0; translate: 0 6px; }
+.prologue-skip { position: absolute; top: 18px; right: 22px; }
+.prologue-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  margin: 0;
+  color: var(--ash);
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  opacity: 0.6;
 }

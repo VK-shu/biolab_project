@@ -20,7 +20,7 @@ export function openDesktop(host, { hits = {}, diaryRead = false, onWrong, onBre
   const bar = h("div", { class: "desk-bar" },
     h("span", {}, "家庭中控系統"),
     h("span", { class: "desk-status" }, "訊號　×"),
-    h("span", { class: "desk-clock" }, "03:33"));
+    h("span", { class: "desk-clock" }, "02:05"));   // 跟鬧鐘、HUD 一樣停在 02:05
   const icons = h("div", { class: "desk-icons" });
   FOLDERS.forEach((name, i) => {
     const [x, y] = folderSpots()[i];
@@ -204,7 +204,7 @@ const GHOST_SVG = `
   </svg>`;
 function ghostFace() {
   const box = h("div", { class: "scare" });
-  const face = h("div", { class: "ghost" });
+  const face = h("div", { class: "scare-ghost" });
   if (scareImageOk) face.append(h("img", { class: "ghost-face", src: SCARE_IMAGE, alt: "" }));
   else face.innerHTML = GHOST_SVG;
   box.append(face);

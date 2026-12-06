@@ -340,7 +340,7 @@ export function openLock(fillSheet, ctx) {
   head.textContent = "玄關電子鎖";
   const intro = document.createElement("p");
   intro.className = "sheet-note";
-  intro.textContent = "一道裝在門框上的電子鎖。顯示窗亮著紅燈，鍵盤上每個數字下面還印著幾個英文字母，像以前的手機。";
+  intro.textContent = `一道裝在門框上的電子鎖。顯示窗亮著${green ? "綠燈" : "紅燈"}，鍵盤上每個數字下面還印著幾個英文字母，像以前的手機。`;
 
   const close = document.createElement("button");
   close.type = "button";

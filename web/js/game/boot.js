@@ -3,7 +3,7 @@
 import { connect } from '../signal.js';
 import { clearSave, loadSave, writeSave } from './save.js';
 import { mountRoom, roomTitle } from './room.js';
-import { ENDINGS } from './shared/clues.js';
+import { ENDINGS, PROLOGUE } from './shared/clues.js';
 import { FLOW, LEVELS } from './levels/registry.js';
 
 // 新的一局從臥室的起始位置與視角開始
@@ -50,6 +50,14 @@ function el(tag, className, text) {
   return node;
 }
 
+// 存檔時間：存的是 UTC 的 ISO 字串，選單上要換成這台電腦的當地時間
+function savedLabel(iso) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return "";
+  const p = (n) => String(n).padStart(2, "0");
+  return `，存於 ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function showMenu() {
   room?.stop();
   room = null;
@@ -70,19 +78,103 @@ function showMenu() {
   lab.href = "lab.html";
   panel.append(start, cont, cal, lab);
   panel.append(el("p", "menu-note", save
-    ? `上次玩到${roomTitle(save.roomId)}，存於 ${save.savedAt.slice(0, 16).replace("T", " ")}`
-    : "一臥室 → 二節奏 → 三追擊 → 四玄關（暫緩）。模擬用 F／R／空白。"));
+    ? `上次玩到${save.roomId === "ending" ? "結局" : roomTitle(save.roomId)}${savedLabel(save.savedAt)}`
+    : "臥室 → 走廊 → 客廳 → 玄關。沒接生醫訊號時用鍵盤模擬：F 專注、R 放鬆、空白 握拳、B 眨眼。"));
   root.append(title, panel);
   app.replaceChildren(root);
   start.addEventListener("click", () => {
     if (save && !confirm("開始新的一局會蓋過目前的存檔。")) return;
     clearSave();
     const player = save?.player || "p01";
-    enterRoom(writeSave({ ...FRESH, player }));
+    const fresh = writeSave({ ...FRESH, player });
+    showPrologue(() => enterRoom(fresh));
   });
   cont.addEventListener("click", () => enterRoom(loadSave()));
   const named = info?.profile && !String(info.profile).startsWith("_") ? info.profile : "p01";
   cal.addEventListener("click", () => showCalibrate(save?.player || named));
+}
+
+// 開場的背景故事：一頁一頁顯示，段落依序浮現。點一下（或空白鍵、Enter、→）：還在浮現就全部顯示，
+// 已經顯示完就換下一頁；右上角可以跳過。最後一頁的「驚醒」之後淡出，接著醒在全黑的臥室。
+function showPrologue(done) {
+  room?.stop();
+  room = null;
+  const root = el("section", "prologue");
+  const skip = el("button", "btn ghost prologue-skip", "跳過");
+  skip.type = "button";
+  const stage = el("div", "prologue-page");
+  const hint = el("p", "prologue-hint", "點一下或按空白鍵繼續");
+  root.append(stage, skip, hint);
+  app.replaceChildren(root);
+  let page = -1;
+  let timers = [];
+  let finished = false;
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+  const reveal = (node, delay) => {
+    node.classList.add("waiting");
+    timers.push(setTimeout(() => node.classList.remove("waiting"), delay));
+  };
+  function show(i) {
+    clearTimers();
+    page = i;
+    const spec = PROLOGUE[i];
+    stage.replaceChildren();
+    stage.className = spec.rules ? "prologue-page rules" : "prologue-page";
+    let delay = 150;
+    if (spec.title) {
+      const t = el("h2", "prologue-title", spec.title);
+      stage.append(t);
+      reveal(t, delay);
+      delay += 700;
+    }
+    for (const text of spec.lines || []) {
+      const p = el("p", "prologue-line", text);
+      stage.append(p);
+      reveal(p, delay);
+      delay += 1100;
+    }
+    if (spec.rules) {
+      const list = el("ol", "prologue-rules");
+      for (const rule of spec.rules) {
+        const li = el("li", null, rule);
+        list.append(li);
+        reveal(li, delay);
+        delay += 1300;
+      }
+      stage.append(list);
+    }
+    if (spec.end) {
+      const e = el("p", "prologue-end", spec.end);
+      stage.append(e);
+      reveal(e, delay + 600);
+    }
+  }
+  function finish() {
+    if (finished) return;
+    finished = true;
+    clearTimers();
+    removeEventListener("keydown", onKey);
+    root.classList.add("fade-out");
+    setTimeout(done, 900);
+  }
+  function next() {
+    const waiting = stage.querySelectorAll(".waiting");
+    if (waiting.length) {   // 還在一段一段浮現：先全部顯示
+      clearTimers();
+      waiting.forEach((n) => n.classList.remove("waiting"));
+      return;
+    }
+    if (page + 1 < PROLOGUE.length) show(page + 1);
+    else finish();
+  }
+  function onKey(e) {
+    if (e.key === "Escape") { e.preventDefault(); finish(); return; }
+    if (e.key === " " || e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); next(); }
+  }
+  root.addEventListener("click", (e) => { if (e.target !== skip) next(); });
+  skip.addEventListener("click", finish);
+  addEventListener("keydown", onKey);
+  show(0);
 }
 
 function enterRoom(save) {
@@ -275,13 +367,35 @@ function showEnding(save) {
   const kind = ENDINGS[save.ending] ? save.ending : "normal";
   const spec = ENDINGS[kind];
   const loops = Math.max(1, save.loops || 1);
-  const root = el("section", "title-screen ending");
+  const root = el("section", `title-screen ending ending-${kind}`);
   const panel = el("div", "menu-panel wide ending-panel");
-  panel.append(el("p", "eyebrow", spec.eyebrow(loops)));
-  panel.append(el("h2", null, spec.title));
-  for (const para of spec.body(loops, save.endingCause)) {
-    panel.append(el("p", "menu-note", para));
+  if (kind === "good") {
+    // 好結局：那張臉被塗掉的異常全家福在陽光下燒掉
+    const burn = el("img", "ending-art");
+    burn.src = "/assets/images/ending_burning_photo.png";
+    burn.alt = "在陽光下燒起來的異常全家福";
+    panel.append(burn);
+  } else if (kind === "bad") {
+    // 壞結局：床頭櫃的電子鬧鐘停在 n:02:05，最前面的數字是輪迴次數，底下是半殘的 ON
+    const clock = el("div", "ending-alarm");
+    clock.append(el("b", null, `${loops}:02:05`));
+    const mode = el("small");
+    mode.append(el("i", null, "M"), "ON");
+    clock.append(mode);
+    panel.append(clock);
   }
+  if (kind !== "bad") panel.append(el("p", "eyebrow", spec.eyebrow(loops)));   // 壞結局上面的鬧鐘已經寫了時間
+  panel.append(el("h2", null, spec.title));
+  spec.body(loops, save.endingCause).forEach((para, i) => {
+    panel.append(el("p", "menu-note", para));
+    // 好結局：讀到「拼好的正常全家福完好無損地留在手中」時，放那張全家福
+    if (kind === "good" && i === 1) {
+      const whole = el("img", "ending-photo");
+      whole.src = "/assets/clues/l3_photo_whole.png";
+      whole.alt = "拼好的正常全家福";
+      panel.append(whole);
+    }
+  });
   panel.append(el("p", "ending-sys", `[系統提示]：${spec.system}`));
   const btns = [];
   if (spec.canContinue) {
@@ -312,7 +426,8 @@ function showEnding(save) {
 // 前面的關卡當作都過了，拿得到的線索（含鉛筆）都放進背包。會蓋掉目前的存檔。
 // 走廊另外可以加 &unlocked：螢幕的蓋子已開、節奏已過，直接測螢幕桌面之後的部分；
 // &diary：連電子日記都看過了（西邊散開、東邊出現鏡子）。
-// 客廳可以加 &shards：走廊牆洞與茶壺的兩片碎片已經在背包；&hid：已經跪下躲過黑影（香爐裡有碎片（三））。
+// 客廳可以加 &shards：走廊牆洞與茶壺的兩片碎片已經在背包；&hid：已經跪下躲過黑影（香爐裡有碎片（三））；
+// &incense：手上已經拿著點好的香（跪墊要拿著點著的香才能跪）。
 // 任何一關都可以加 &at=x,z,yaw,pitch 指定出生的位置與方向（公尺、弧度），例如走廊的鏡子前 &at=11.8,0,1.5708,0。
 function jumpTo(id) {
   const order = FLOW.indexOf(id);
@@ -328,10 +443,14 @@ function jumpTo(id) {
     flags.diary = true;
     clues.push("father_ediary");
   }
-  if (order >= 3) flags.hid = true;
+  if (order >= 3) Object.assign(flags, { shade: true, hid: true });
   const params = new URLSearchParams(location.search);
   if (id === "parlor" && params.has("shards")) clues.push("photo_shard_1", "photo_shard_2");
-  if (id === "parlor" && params.has("hid")) flags.hid = true;
+  if (id === "parlor" && params.has("hid")) Object.assign(flags, { shade: true, hid: true });
+  if (id === "parlor" && params.has("incense")) {
+    Object.assign(flags, { holding: "incense", incenseLit: true });
+    clues.push("incense");
+  }
   if (id === "corridor" && (params.has("unlocked") || params.has("diary"))) {
     flags.lid = true;
     flags.beat = true;
