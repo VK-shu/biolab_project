@@ -146,7 +146,7 @@ function corridor() {}
 
 /** 臥室：門邊一張舊月曆。房間大部分時間是暗的，材質交給 CSS。 */
 function bedroom(world) {
-  const HALF = 3.6;   // 跟 levels/01_bedroom 的臥室半寬一致
+  const HALF = 3.3;   // 跟 levels/01_bedroom 的臥室南北向半寬（HZ）一致
   wallThing(world, "calendar-poster small", -1.6, -HALF + 0.012, 0.36, 0.56, 1.25, "north", "<div class=\"scene\"></div><b>恭賀新禧</b><i></i>");
 }
 

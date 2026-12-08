@@ -2,22 +2,33 @@
 
 import { M, box, decal, face, padlock, shell } from "../../shared/space.js";
 
-// 臥室的半寬（公尺）。原本共用 space.js 的 HALF = 5.4（10.8 公尺見方，太空曠），
-// 12/08 縮小三分之一成 7.2 公尺見方；家具尺寸不變，位置都跟著牆走。
-const HALF = 3.6;
+// 臥室的大小（公尺）。原本共用 space.js 的 HALF = 5.4（10.8 公尺見方，太空曠），
+// 12/08 縮小；12/09 依組員的配置重排，房間剛好放得下家具：東西向 6.1、南北向 6.6 公尺。
+//
+// 配置（從門口往房間裡看，書桌在正對面）：
+//   南牆由東往西：床（床頭靠南牆、塞在東南角）→ 床頭櫃 → 書桌（正對北牆的門）→ 被封住的窗戶 → 西南角；
+//   轉 90 度到西牆，由南往北：書櫃 → 衣櫃。
+// 床頭櫃、書櫃、衣櫃的正面原本都是照「貼某一面牆」畫的，所以放進一個轉了 −90 度的群組（turned）裡：
+// 群組裡的 x 是世界的 z、群組裡的 z 是世界的 −x。在群組裡「貼東牆、面朝西」＝世界裡貼南牆、面朝北，
+// 「貼南牆、面朝北」＝世界裡貼西牆、面朝東。家具本身的畫法完全沒改。
+const HX = 3.05;
+const HZ = 3.3;
+const IN_X = HX - 0.13;   // 家具的背面貼齊踢腳板內緣
+const IN_Z = HZ - 0.13;
 
-// 家具的背面貼齊踢腳板內緣。座標：x 往東（面向書桌時的左手邊）、z 往南（書桌那面牆），單位公尺。
-const IN = HALF - 0.13;
-const BED = { x: IN - 0.8, z: -0.25, w: 1.6, l: 2.3, h: 0.6 };
-const STAND = { x: IN - 0.275, z: 1.55, w: 0.55, d: 0.62, h: 0.66 };
-const DESK = { x: -1.3, z: IN - 0.34, w: 1.7, d: 0.68, h: 0.74 };
-// 正前方的牆、書桌右手邊；窗台比桌面高一點
-const WINDOW = { x: DESK.x - DESK.w / 2 - 0.2 - 0.55, w: 1.1, h: 1.1, lift: 0.95 };
+// 座標：x 往東（面向書桌時的左手邊）、z 往南（書桌那面牆），單位公尺。
+const BED = { x: IN_X - 0.8, z: IN_Z - 0.1 - 1.15, w: 1.6, l: 2.3, h: 0.6 };   // 床頭板 0.1 公尺貼南牆
+const STAND_X = BED.x - BED.w / 2 - 0.03 - 0.31;                                 // 床頭櫃在世界裡的 x（寬 0.62）
+const STAND = { x: IN_Z - 0.275, z: -STAND_X, w: 0.55, d: 0.62, h: 0.66 };      // 群組座標
+const DESK = { x: STAND_X - 0.31 - 0.05 - 0.85, z: IN_Z - 0.34, w: 1.7, d: 0.68, h: 0.74 };
+// 書桌右手邊，窗台比桌面高一點
+const WINDOW = { x: DESK.x - DESK.w / 2 - 0.15 - 0.55, w: 1.1, h: 1.1, lift: 0.95 };
 const CHAIR = { x: DESK.x, z: DESK.z - DESK.d / 2 - 0.2 };   // 椅子靠在書桌前，座板前緣快碰到桌子
-const OUTLET_X = DESK.x - DESK.w / 2 - 0.3;   // 書桌和窗戶之間的牆上插座
+const OUTLET_X = DESK.x - DESK.w / 2 - 0.3;   // 書桌和窗戶之間（窗台下）的牆上插座
 const SWITCH = { x: 0.8, lift: 1.15 };        // 門的右手邊（從房間裡看）的電燈開關
-const SHELF = { x: 0.6, z: IN - 0.18, w: 1.1, d: 0.36, h: 2.0 };
-const WARDROBE = { x: 2.15, z: IN - 0.29, w: 0.98, d: 0.58 };
+// 西牆（群組座標：x＝世界 z，z＝世界 −x）
+const SHELF = { x: IN_Z - 0.1 - 0.55, z: IN_X - 0.18, w: 1.1, d: 0.36, h: 2.0 };
+const WARDROBE = { x: SHELF.x - SHELF.w / 2 - 0.05 - 0.49, z: IN_X - 0.29, w: 0.98, d: 0.58 };
 
 export const meta = {
   id: "bedroom",
@@ -25,23 +36,28 @@ export const meta = {
   title: "臥室",
   mood: "dark",
   clock: "",
-  hx: HALF,
-  hz: HALF,
-  // 在床邊靠床頭的地方醒來，背對床、面向房間的另一頭
-  arrive: { x: BED.x - BED.w / 2 - 0.42, z: 0.55, yaw: -Math.PI / 2, pitch: -0.08 },
+  hx: HX,
+  hz: HZ,
+  // 在床邊醒來，背對床、面向房間的另一頭
+  arrive: { x: BED.x - BED.w / 2 - 0.42, z: BED.z - 0.6, yaw: -Math.PI / 2, pitch: -0.08 },
   exits: [{ dir: "north", to: "corridor" }],
   solids: [
     { x: BED.x, z: BED.z + 0.05, hw: BED.w / 2 + 0.02, hd: BED.l / 2 + 0.1 },     // 床含床頭板
-    { x: STAND.x, z: STAND.z, hw: STAND.w / 2 + 0.05, hd: STAND.d / 2 + 0.05 },
+    { x: STAND_X, z: STAND.x, hw: STAND.d / 2 + 0.05, hd: STAND.w / 2 + 0.05 },
     { x: DESK.x, z: DESK.z, hw: 0.9, hd: 0.38 },
     { x: CHAIR.x, z: CHAIR.z, hw: 0.26, hd: 0.26 },
-    { x: SHELF.x, z: SHELF.z, hw: SHELF.w / 2 + 0.03, hd: SHELF.d / 2 + 0.04 },
-    { x: WARDROBE.x, z: WARDROBE.z, hw: 0.52, hd: 0.34 },
+    { x: -SHELF.z, z: SHELF.x, hw: SHELF.d / 2 + 0.04, hd: SHELF.w / 2 + 0.03 },
+    { x: -WARDROBE.z, z: WARDROBE.x, hw: 0.34, hd: 0.52 },
   ],
 };
 
 export function build(world) {
-  shell(world, { southDoor: false, marks: 0, hx: HALF, hz: HALF });
+  shell(world, { southDoor: false, marks: 0, hx: HX, hz: HZ });
+  // 轉了 −90 度的群組：床頭櫃、書櫃、衣櫃放這裡（見檔案開頭的說明）
+  const turned = document.createElement("div");
+  turned.className = "prop";
+  turned.style.transform = "rotateY(-90deg)";
+  world.append(turned);
   const north = world.querySelector(".door.north");
   const yellow = document.createElement("img");
   yellow.className = "door-mark";
@@ -52,22 +68,22 @@ export function build(world) {
   green.alt = "开";
   green.src = "/assets/clues/l1_paper_kai.png";
   north.append(yellow, green, face("peephole", 28, 28, "translate(-50%, -20%)"));
-  world.append(face("opening", 100, 250, `translate(-50%, -108%) translateZ(${-HALF * M + 18}px)`));
-  world.append(face("doorslit", 90, 10, `translate(-50%, -100%) translateY(${-0.02 * M}px) translateZ(${-HALF * M + 36}px)`));
+  world.append(face("opening", 100, 250, `translate(-50%, -108%) translateZ(${-HZ * M + 18}px)`));
+  world.append(face("doorslit", 90, 10, `translate(-50%, -100%) translateY(${-0.02 * M}px) translateZ(${-HZ * M + 36}px)`));
   world.append(face("rug", 320, 220, `translate(-50%, -50%) rotateX(90deg) translateZ(4px)`));
-  // 床：貼左牆（東牆），床尾朝門
+  // 床：貼東牆、床頭靠南牆（東南角），床尾朝門
   box(world, "bed", BED.x, BED.z, BED.w, BED.h, BED.l);
   box(world, "headboard", BED.x, BED.z + BED.l / 2 + 0.05, BED.w, 1.1, 0.1);
   box(world, "pillow", BED.x, BED.z + BED.l / 2 - 0.28, 0.72, 0.16, 0.4, BED.h);
 
-  // 床頭櫃：貼牆，鬧鐘的鐘面朝房間（西側）
-  box(world, "nightstand", STAND.x, STAND.z, STAND.w, STAND.h, STAND.d);
+  // 床頭櫃：在床頭旁貼南牆，鬧鐘的鐘面朝房間（群組裡朝西＝世界裡朝北）
+  box(turned, "nightstand", STAND.x, STAND.z, STAND.w, STAND.h, STAND.d);
   // 上鎖的抽屜：面板比櫃身突出一點，兩側各一顆木頭拉鈕；正中間的搭扣掛著三位數密碼鎖，
   // 搭扣鐵片從櫃身上緣蓋下來；解開後抽屜拉出來、鎖拿掉（.drawer-open）
-  const drawer = box(world, "drawer", STAND.x - 0.012, STAND.z, STAND.w, 0.18, STAND.d - 0.06, STAND.h - 0.23);
+  const drawer = box(turned, "drawer", STAND.x - 0.012, STAND.z, STAND.w, 0.18, STAND.d - 0.06, STAND.h - 0.23);
   drawer.classList.add("drawer-prop");
   drawer.querySelector(".drawer.west").append(padlock("drawer-lock"));
-  const alarm = box(world, "alarm", STAND.x - 0.13, STAND.z - 0.1, 0.1, 0.15, 0.3, STAND.h);
+  const alarm = box(turned, "alarm", STAND.x - 0.13, STAND.z - 0.1, 0.1, 0.15, 0.3, STAND.h);
   const digits = document.createElement("b");
   digits.className = "alarm-time";
   digits.textContent = "02:05";
@@ -77,7 +93,7 @@ export function build(world) {
   ghostM.textContent = "M";
   mode.append(ghostM, "ON");
   alarm.querySelector(".alarm.west").append(digits, mode);
-  box(world, "phone", STAND.x + 0.08, STAND.z + 0.13, 0.1, 0.02, 0.18, STAND.h);
+  box(turned, "phone", STAND.x + 0.08, STAND.z + 0.13, 0.1, 0.02, 0.18, STAND.h);
 
   // 書桌：貼前面的牆，桌板加四支桌腳，前緣下方一條橫木。
   // 螢幕靠牆，前面是鍵盤，鍵盤旁壓著 Python 手冊，螢幕旁的筆筒插著 HB 鉛筆
@@ -111,37 +127,37 @@ export function build(world) {
   // 桌下：主機（電源鍵沒亮）和地上的延長線；延長線的線沿著牆腳接到書桌右邊的牆上插座
   box(world, "pc", DESK.x + 0.5, DESK.z + 0.06, 0.2, 0.42, 0.46);
   const stripX = DESK.x - 0.45;
-  const cableZ = IN - 0.01;
+  const cableZ = IN_Z - 0.01;
   box(world, "strip", stripX, DESK.z + 0.12, 0.34, 0.04, 0.06);
   box(world, "cable", stripX - 0.18, (DESK.z + 0.12 + cableZ) / 2, 0.015, 0.015, cableZ - DESK.z - 0.12);
   box(world, "cable", (stripX - 0.18 + OUTLET_X) / 2, cableZ, stripX - 0.18 - OUTLET_X, 0.015, 0.015);
-  box(world, "cable", OUTLET_X, HALF - 0.07, 0.015, 0.28, 0.015);
-  box(world, "plug", OUTLET_X, HALF - 0.05, 0.045, 0.055, 0.05, 0.27);
-  decal(world, "outlet", OUTLET_X, HALF - 0.02, 0.08, 0.12, 0.25, "south");
+  box(world, "cable", OUTLET_X, HZ - 0.07, 0.015, 0.28, 0.015);
+  box(world, "plug", OUTLET_X, HZ - 0.05, 0.045, 0.055, 0.05, 0.27);
+  decal(world, "outlet", OUTLET_X, HZ - 0.02, 0.08, 0.12, 0.25, "south");
 
   // 門邊的電燈開關（按了沒反應）
-  decal(world, "switch", SWITCH.x, -HALF + 0.02, 0.08, 0.12, SWITCH.lift, "north");
+  decal(world, "switch", SWITCH.x, -HZ + 0.02, 0.08, 0.12, SWITCH.lift, "north");
 
-  // 書櫃、衣櫃：背面貼前面的牆；黃紙夾在衣櫃兩扇門中間的縫
-  const shelf = box(world, "bookcase", SHELF.x, SHELF.z, SHELF.w, SHELF.h, SHELF.d);
+  // 書櫃、衣櫃：背面貼西牆（群組裡的南牆），書櫃靠西南角、衣櫃在它旁邊；黃紙夾在衣櫃兩扇門中間的縫
+  const shelf = box(turned, "bookcase", SHELF.x, SHELF.z, SHELF.w, SHELF.h, SHELF.d);
   fillShelf(shelf.querySelector(".bookcase.north"));
-  addKeyBooks(world);
-  box(world, "wardrobe", WARDROBE.x, WARDROBE.z, WARDROBE.w, 1.95, WARDROBE.d);
-  box(world, "paper-corner", WARDROBE.x, WARDROBE.z - WARDROBE.d / 2 - 0.012, 0.05, 0.18, 0.02, 1.25);
+  addKeyBooks(turned);
+  box(turned, "wardrobe", WARDROBE.x, WARDROBE.z, WARDROBE.w, 1.95, WARDROBE.d);
+  box(turned, "paper-corner", WARDROBE.x, WARDROBE.z - WARDROBE.d / 2 - 0.012, 0.05, 0.18, 0.02, 1.25);
 
   // 窗戶在書桌右手邊，玻璃上貼滿報紙；外面整面被黑布和膠帶封住，黑布比窗框大一圈。
   // 右下角那條膠帶沒貼，布角微微翹起，看得到底下的報紙；掀過之後翹得更開（.cloth-lifted）
-  const glass = decal(world, "window", WINDOW.x, HALF - 0.04, WINDOW.w, WINDOW.h, WINDOW.lift, "south");
+  const glass = decal(world, "window", WINDOW.x, HZ - 0.04, WINDOW.w, WINDOW.h, WINDOW.lift, "south");
   fillNewspaper(glass.querySelector(".window"));
   const clothW = WINDOW.w + 0.2;
   const clothH = WINDOW.h + 0.25;
-  const cloth = decal(world, "cloth", WINDOW.x, HALF - 0.12, clothW, clothH, WINDOW.lift - 0.1, "south");
+  const cloth = decal(world, "cloth", WINDOW.x, HZ - 0.12, clothW, clothH, WINDOW.lift - 0.1, "south");
   const flap = document.createElement("i");
   flap.className = "cloth-flap";
   cloth.querySelector(".cloth").append(flap);
   // 封住黑布的不是膠帶，是一條條撕下來的舊報紙，兩端是撕破的毛邊。
   // 上緣三條用紅墨水各寫一個字，連起來是「不要看」；左下那條有一塊褐色污漬。
-  const tape = decal(world, "tape-layer", WINDOW.x, HALF - 0.13, clothW, clothH, WINDOW.lift - 0.1, "south");
+  const tape = decal(world, "tape-layer", WINDOW.x, HZ - 0.13, clothW, clothH, WINDOW.lift - 0.1, "south");
   const tornRand = seeded(2050308);
   const jag = () => Math.round(tornRand() * 8);
   const torn = (upright) => (upright
@@ -168,7 +184,7 @@ export function build(world) {
 
   // 門縫滲進來的線香煙。每一縷飄完一輪，就重新隨機換位置、路線、高度和速度，不會一直重複同一條路；
   // 換的時候剛好是透明的，看不出跳動。門打開後就不畫。
-  const smoke = face("door-smoke", 140, 220, `translate(-50%, -100%) translateZ(${-HALF * M + 30}px)`);
+  const smoke = face("door-smoke", 140, 220, `translate(-50%, -100%) translateZ(${-HZ * M + 30}px)`);
   const drift = (wisp, first) => {
     const r = (a, b) => a + Math.random() * (b - a);
     wisp.style.left = `${r(12, 88).toFixed(1)}%`;
@@ -348,18 +364,21 @@ export function canExit(flags) {
 
 export function target(pose, flags, gaze) {
   if (!flags.lit) return "";
-  const near = HALF - 2.5;
-  if (gaze.north && pose.z < -near) {
+  // 離牆 2.5 公尺內、看著那面牆，才算在看那面牆上的東西
+  if (gaze.north && pose.z < -(HZ - 2.5)) {
     // 電燈開關在門的右手邊，要走近、站在開關前面才按得到；其他位置看的是門
-    if (pose.z < -HALF + 1.5 && pose.x > SWITCH.x - 0.3 && pose.x < SWITCH.x + 0.5) return "switch";
+    if (pose.z < -HZ + 1.5 && pose.x > SWITCH.x - 0.3 && pose.x < SWITCH.x + 0.5) return "switch";
     return "door";
   }
-  if (gaze.east && pose.x > near) return "stand";
-  if (gaze.south && pose.z > near) {
+  // 南牆由東往西：床頭櫃 → 書桌 → 窗戶
+  if (gaze.south && pose.z > HZ - 2.5) {
+    if (pose.x > DESK.x + DESK.w / 2 + 0.05) return "stand";
     if (pose.x < WINDOW.x + WINDOW.w / 2 + 0.2) return "window";
-    if (pose.x < -0.25) return "desk";
-    if (pose.x > 1.4) return "wardrobe";
-    return "shelf";
+    return "desk";
+  }
+  // 西牆由南往北：書櫃 → 衣櫃（SHELF.x、WARDROBE.x 是群組座標，等於世界的 z）
+  if (gaze.west && pose.x < -(HX - 2.5)) {
+    return pose.z > SHELF.x - SHELF.w / 2 - 0.05 ? "shelf" : "wardrobe";
   }
   return "";
 }
