@@ -11,6 +11,7 @@ import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
 import { BOOKS, CLUES, FATHER_NOTE, HOMEWORK, MOTHER_DIARY, P1_STORY, PYTHON_MANUAL, clueOf, renderClueMedia } from "./shared/clues.js";
 import { getVolume, setVolume, track } from "./shared/volume.js";
+import { decorate } from "./shared/decor.js";
 import {
   EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
 } from "./shared/space.js";
@@ -80,6 +81,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   glare.className = "gate-glare";
   view.append(world, veil, flash, glare);
   const built = level.build(world);
+  decorate(roomId, world);   // 古早家的佈景（純裝飾，不影響互動）
 
   const omen = document.createElement("p");
   omen.className = "omen";

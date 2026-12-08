@@ -17,3 +17,4 @@
 | clues/l3_shard2.png | 組內提供，原檔 Clue/04_fragment_empty_sofa.png | 2026-12-02 | 供本遊戲使用 | 客廳茶壺底下的全家福碎片（二）：沙發右側空著 |
 | clues/l3_shard3.png | 組內提供，原檔 Clue/05_fragment_mother.png | 2026-12-02 | 供本遊戲使用 | 客廳香爐灰裡的全家福碎片（三）：媽媽 |
 | clues/l3_photo_whole.png | 組內提供，原檔 Clue/07_reassembled_family.png | 2026-12-02 | 供本遊戲使用 | 三片碎片拼好、在香爐上烤過的正常全家福 |
+| textures/*.jpg（terrazzo、plaster_cream、paint_teal、wood_dark、wood_red、iron_red、ceiling、leather、floral） | 以 Python（numpy + Pillow）程式產生的可拼接材質，沒有使用任何外部圖片 | 2026-12-08 | 本專案自製，供本遊戲使用 | 古早家場景材質：磨石子地板、灰泥牆、綠漆護牆、木紋、紅漆神明桌、生鏽紅鐵門、天花板水漬、皮沙發、花布窗簾 |
