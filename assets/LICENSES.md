@@ -18,3 +18,4 @@
 | clues/l3_shard3.png | 組內提供，原檔 Clue/05_fragment_mother.png | 2026-12-02 | 供本遊戲使用 | 客廳香爐灰裡的全家福碎片（三）：媽媽 |
 | clues/l3_photo_whole.png | 組內提供，原檔 Clue/07_reassembled_family.png | 2026-12-02 | 供本遊戲使用 | 三片碎片拼好、在香爐上烤過的正常全家福 |
 | images/ending_burning_photo.png | 組內提供，原檔 Clue/06_ending_smile.png | 2026-12-06 | 供本遊戲使用 | 好結局：臉被塗掉的異常全家福在陽光下燒起來 |
+| textures/*.jpg（terrazzo、plaster_cream、paint_teal、wood_dark、wood_red、iron_red、ceiling、leather、floral） | 以 Python（numpy + Pillow）程式產生的可拼接材質，沒有使用任何外部圖片 | 2026-12-08 | 本專案自製，供本遊戲使用 | 古早家場景材質：磨石子地板、灰泥牆、綠漆護牆、木紋、紅漆神明桌、生鏽紅鐵門、天花板水漬、皮沙發、花布窗簾 |

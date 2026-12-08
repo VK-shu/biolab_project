@@ -1,0 +1,397 @@
+/* =====================================================================
+   古早家材質包：讓四個房間看起來像台灣的老房子。
+   只換「材質」與加「佈景」，光影的位置（各房間的 radial-gradient 光暈、暗角）
+   全部照 game.css 原本的設定，怪物（.shade-figure、.chase-figure、走廊的鬼）一律不碰。
+   材質圖在 assets/textures/，都是程式產生的可拼接小圖（見 assets/LICENSES.md）。
+   ===================================================================== */
+
+:root {
+  --tx-terrazzo: url("/assets/textures/terrazzo.jpg");
+  --tx-plaster: url("/assets/textures/plaster_cream.jpg");
+  --tx-teal: url("/assets/textures/paint_teal.jpg");
+  --tx-wood: url("/assets/textures/wood_dark.jpg");
+  --tx-redwood: url("/assets/textures/wood_red.jpg");
+  --tx-iron: url("/assets/textures/iron_red.jpg");
+  --tx-ceiling: url("/assets/textures/ceiling.jpg");
+  --tx-leather: url("/assets/textures/leather.jpg");
+  --tx-floral: url("/assets/textures/floral.jpg");
+}
+
+/* 佈景不接滑鼠，拖曳視角時不會被擋到 */
+.decor, .decor-prop { pointer-events: none; }
+
+/* ---------------------------------------------------------------- 客廳 */
+.fp.room-parlor {
+  /* 牆：下半截一公尺是古早的綠漆護牆（剝落、露出底下的灰泥），一條深色木頭壓條；
+     上半截是泛黃的灰泥牆，水漬一圈一圈，越接近地面越髒 */
+  --parlor-paint:
+    linear-gradient(180deg, transparent 55%, rgba(34, 22, 12, 0.4) 100%),
+    linear-gradient(180deg, #4a2e18, #2a180c 70%, #160c06) 0 calc(100% - 140px) / 100% 9px no-repeat,
+    linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 14px) 0 calc(100% - 131px) / 100% 30px no-repeat,
+    linear-gradient(rgba(20, 30, 24, 0.18), rgba(10, 14, 10, 0.5)) 0 100% / 100% 131px no-repeat,
+    var(--tx-teal) 0 100% / 300px 131px repeat-x,
+    radial-gradient(ellipse 60px 140px at 30% 0%, rgba(84, 62, 34, 0.35), transparent 70%) 0 0 / 330px 420px repeat-x,
+    linear-gradient(rgba(150, 128, 96, 0.12), rgba(110, 92, 66, 0.2)),
+    var(--tx-plaster) 0 0 / 380px 380px;
+  /* 地板：真的磨石子，灰米底夾彩色碎石，一公尺一格的銅條 */
+  --terrazzo:
+    linear-gradient(90deg, rgba(168, 124, 66, 0.55) 0 1.5px, transparent 1.5px) 0 0 / 140px 140px,
+    linear-gradient(rgba(168, 124, 66, 0.55) 0 1.5px, transparent 1.5px) 0 0 / 140px 140px,
+    radial-gradient(ellipse 30% 22% at 50% 60%, rgba(255, 236, 200, 0.06), transparent 70%),
+    linear-gradient(rgba(60, 52, 44, 0.15), rgba(40, 34, 28, 0.25)),
+    var(--tx-terrazzo) 0 0 / 190px 190px;
+}
+.fp.room-parlor .ceiling {
+  background:
+    radial-gradient(ellipse 22% 26% at 14% 47%, rgba(255, 92, 22, 0.1), transparent 80%),
+    linear-gradient(rgba(24, 5, 2, 0.8), rgba(24, 5, 2, 0.8)),
+    var(--tx-ceiling) 0 0 / 420px 420px;
+}
+.fp.room-parlor .trim { background: linear-gradient(#24140a, #120a05); }
+
+/* 電視櫃：深色實木，左右兩扇藤編門片，中間一格放錄影帶的開放格；櫃面鋪一條白色蕾絲巾 */
+.tv-cabinet { background: linear-gradient(rgba(40, 22, 12, 0.35), rgba(16, 9, 4, 0.6)), var(--tx-wood) 0 0 / 70px 140px; }
+.tv-cabinet.top {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(220, 210, 190, 0.5) 0 2px, transparent 2.6px) 0 0 / 9px 9px,
+    radial-gradient(circle at 50% 50%, transparent 3px, rgba(220, 210, 190, 0.35) 3.2px 4px, transparent 4.4px) 4.5px 4.5px / 9px 9px,
+    linear-gradient(rgba(215, 205, 186, 0.28), rgba(215, 205, 186, 0.28)),
+    var(--tx-wood) 0 0 / 70px 140px;
+  background-size: 9px 9px, 9px 9px, 82% 78%, 70px 140px;
+  background-position: 0 0, 4.5px 4.5px, 50% 50%, 0 0;
+  background-repeat: repeat, repeat, no-repeat, repeat;
+}
+.tv-cabinet.north {
+  background:
+    radial-gradient(circle at 16.5% 45%, #c8aa6a 0 1.8px, transparent 2.4px),
+    radial-gradient(circle at 83.5% 45%, #c8aa6a 0 1.8px, transparent 2.4px),
+    /* 中間的開放格：暗，裡面幾卷錄影帶的側邊 */
+    linear-gradient(90deg, transparent 36%, #0c0806 36% 38%, #23201c 38% 42%, #0c0806 42% 43%, #2a1f17 43% 47%, #0c0806 47% 64%, transparent 64%) 0 30% / 100% 45% no-repeat,
+    linear-gradient(90deg, transparent 33.5%, rgba(0, 0, 0, 0.62) 34% 66%, transparent 66.5%),
+    linear-gradient(90deg, transparent 33%, rgba(0, 0, 0, 0.55) 33% 33.5%, transparent 33.5% 66.5%, rgba(0, 0, 0, 0.55) 66.5% 67%, transparent 67%),
+    /* 藤編門片：斜紋交錯，框在門片裡 */
+    repeating-linear-gradient(45deg, rgba(196, 158, 96, 0.5) 0 2px, rgba(40, 24, 10, 0.55) 2px 4px),
+    repeating-linear-gradient(-45deg, rgba(196, 158, 96, 0.4) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(45deg, rgba(196, 158, 96, 0.5) 0 2px, rgba(40, 24, 10, 0.55) 2px 4px),
+    repeating-linear-gradient(-45deg, rgba(196, 158, 96, 0.4) 0 2px, transparent 2px 4px),
+    linear-gradient(rgba(40, 22, 12, 0.3), rgba(16, 9, 4, 0.55)),
+    var(--tx-wood) 0 0 / 70px 140px;
+  background-size: auto, auto, 100% 45%, auto, auto, 22% 64%, 22% 64%, 22% 64%, 22% 64%, auto, 70px 140px;
+  background-position: 0 0, 0 0, 0 30%, 0 0, 0 0, 6% 50%, 6% 50%, 94% 50%, 94% 50%, 0 0, 0 0;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  box-shadow: inset 0 0 0 2px #1a0f08, inset 0 -6px 0 #120a05;
+}
+/* 映像管電視：外殼改成木紋的老電視，螢幕外一圈深色塑膠框 */
+.tv, .tv-foot { background: linear-gradient(rgba(30, 16, 8, 0.4), rgba(10, 5, 2, 0.7)), var(--tx-wood) 0 0 / 60px 120px; }
+.tv.top { background: linear-gradient(rgba(30, 16, 8, 0.3), rgba(10, 5, 2, 0.6)), var(--tx-wood) 0 0 / 60px 120px; }
+.tv.north {
+  border-radius: 6px;
+  background:
+    radial-gradient(ellipse 70% 70% at 45% 40%, rgba(120, 140, 135, 0.08), transparent 70%),
+    linear-gradient(125deg, rgba(255, 170, 90, 0.1) 0%, transparent 30%, rgba(255, 255, 255, 0.04) 55%, transparent 70%),
+    #060708;
+  box-shadow: inset 0 0 0 3px #111214, inset 0 0 0 6px #2a2c30, inset 0 0 0 8px #3a2414, inset 0 0 18px 6px rgba(0, 0, 0, 0.8);
+}
+
+/* 小茶几：深色木頭，桌面鋪一塊蕾絲桌巾 */
+.side-table { background: linear-gradient(rgba(40, 22, 12, 0.35), rgba(16, 9, 4, 0.6)), var(--tx-wood) 0 0 / 60px 120px; }
+.side-table.top {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(225, 215, 195, 0.45) 0 1.6px, transparent 2.2px) 0 0 / 8px 8px,
+    radial-gradient(circle at 50% 50%, transparent 2.6px, rgba(225, 215, 195, 0.3) 2.8px 3.4px, transparent 3.8px) 4px 4px / 8px 8px,
+    linear-gradient(rgba(215, 205, 186, 0.22), rgba(215, 205, 186, 0.22)),
+    var(--tx-wood) 0 0 / 60px 120px;
+}
+
+/* 舊皮沙發：同樣的深棕紅，底下多一層皮革的裂紋與磨損 */
+.sofa { background: linear-gradient(rgba(46, 21, 13, 0.6) 0 88%, #120805 88%), var(--tx-leather) 0 0 / 90px 90px; }
+.sofa.top { background: linear-gradient(rgba(62, 29, 18, 0.55), rgba(42, 19, 11, 0.7)), var(--tx-leather) 0 0 / 90px 90px; }
+.sofa.back.north {
+  background:
+    linear-gradient(180deg, rgba(170, 100, 62, 0.24) 0 4%, transparent 14%, rgba(0, 0, 0, 0.25) 17%, transparent 22%),
+    repeating-linear-gradient(97deg, transparent 0 23px, rgba(0, 0, 0, 0.12) 23px 24px, transparent 24px 47px),
+    linear-gradient(transparent 92%, #120805 92%),
+    linear-gradient(rgba(58, 27, 17, 0.55), rgba(34, 16, 10, 0.72)),
+    var(--tx-leather) 0 0 / 90px 90px;
+}
+.sofa.back.south {
+  background:
+    linear-gradient(90deg, transparent 33%, rgba(0, 0, 0, 0.45) 33% 33.6%, transparent 33.6% 66.4%, rgba(0, 0, 0, 0.45) 66.4% 67%, transparent 67%),
+    radial-gradient(ellipse 14% 30% at 17% 45%, rgba(170, 96, 60, 0.2), transparent 70%),
+    radial-gradient(ellipse 14% 30% at 50% 45%, rgba(170, 96, 60, 0.2), transparent 70%),
+    radial-gradient(ellipse 14% 30% at 83% 45%, rgba(170, 96, 60, 0.2), transparent 70%),
+    linear-gradient(rgba(58, 27, 17, 0.55), rgba(34, 16, 10, 0.72)),
+    var(--tx-leather) 0 0 / 90px 90px;
+}
+.sofa.arm.north, .sofa.arm.south, .sofa.arm.east, .sofa.arm.west {
+  background:
+    linear-gradient(180deg, rgba(170, 100, 62, 0.22) 0 6%, transparent 18%),
+    linear-gradient(transparent 90%, #120805 90%),
+    linear-gradient(rgba(54, 25, 15, 0.55), rgba(31, 14, 8, 0.75)),
+    var(--tx-leather) 0 0 / 90px 90px;
+}
+.sofa.seat.top {
+  background:
+    repeating-linear-gradient(35deg, transparent 0 13px, rgba(10, 4, 2, 0.35) 13px 14px, transparent 14px 29px),
+    linear-gradient(90deg, transparent 49.6%, rgba(0, 0, 0, 0.45) 49.6% 50.4%, transparent 50.4%),
+    linear-gradient(rgba(74, 36, 22, 0.5), rgba(52, 25, 15, 0.65)),
+    var(--tx-leather) 0 0 / 90px 90px;
+}
+
+/* 神明桌：紅漆實木（底下透出木紋），桌面邊緣一條描金 */
+.altar-hi, .altar-lo { background: linear-gradient(rgba(74, 26, 16, 0.45), rgba(42, 12, 6, 0.7)), var(--tx-redwood) 0 0 / 60px 120px; }
+.altar-hi.top, .altar-lo.top {
+  background:
+    linear-gradient(90deg, #8a6a2a 0 2px, transparent 2px calc(100% - 2px), #8a6a2a calc(100% - 2px)),
+    linear-gradient(90deg, rgba(62, 21, 12, 0.5), rgba(42, 13, 7, 0.7)),
+    var(--tx-redwood) 0 0 / 60px 120px;
+}
+
+/* 神明燈：紅色蓮花燈罩亮著，牆上映出一圈紅光 */
+.decor.altar-lamp { overflow: visible; filter: drop-shadow(0 0 6px rgba(255, 60, 30, 0.9)); animation: lamp-breathe 4.6s ease-in-out infinite; }
+.decor.altar-lamp svg { display: block; width: 100%; height: 100%; }
+.decor.lamp-halo { background: radial-gradient(circle at 50% 38%, rgba(255, 50, 26, 0.32), rgba(255, 50, 26, 0.1) 35%, transparent 68%); mix-blend-mode: screen; animation: lamp-breathe 4.6s ease-in-out infinite; }
+@keyframes lamp-breathe { 50% { opacity: 0.78; } }
+
+/* 對聯與橫批：紅紙、褪色的金字，紙邊有點捲 */
+.decor.couplet, .decor.couplet-top {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 200, 150, 0.08), transparent 60%),
+    linear-gradient(rgba(40, 0, 0, 0.18), rgba(20, 0, 0, 0.4)),
+    #8e1810;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5), inset 0 0 6px rgba(30, 0, 0, 0.6);
+  filter: brightness(0.7) saturate(0.85);
+  border-radius: 1px 3px 1px 6px;
+}
+.decor.couplet span { display: flex; flex-direction: column; justify-content: space-around; height: 92%; }
+.decor.couplet i, .decor.couplet-top span {
+  font: 900 18px var(--serif);
+  font-style: normal;
+  color: #c9a24e;
+  text-shadow: 0 0 1px #4a2a08;
+  line-height: 1;
+}
+.decor.couplet-top span { font-size: 16px; letter-spacing: 0.35em; }
+
+/* 紅燈籠：圓胖的燈籠，上下黑色的箍，福字，裡面的燈泡透出紅光 */
+.decor.lantern {
+  backface-visibility: visible;
+  opacity: 0.85;
+  border-radius: 46% / 50%;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(#1a0a04, #1a0a04) 50% 0 / 46% 7% no-repeat,
+    linear-gradient(#1a0a04, #1a0a04) 50% 100% / 46% 7% no-repeat,
+    repeating-linear-gradient(90deg, rgba(60, 0, 0, 0.32) 0 1px, transparent 1px 12%),
+    radial-gradient(ellipse at 50% 50%, #ff6a3c 0%, #e0241a 38%, #8e0c08 78%, #4a0404 100%);
+  box-shadow: 0 0 22px 6px rgba(255, 40, 20, 0.22);
+  animation: lantern-sway 6s ease-in-out infinite;
+  transform-origin: 50% -40%;
+}
+.decor.lantern b { font: 900 22px var(--serif); color: #2a0402; opacity: 0.8; }
+.decor.lantern-cord { background: #140805; backface-visibility: visible; }
+.decor.lantern-tassel {
+  backface-visibility: visible;
+  background: repeating-linear-gradient(90deg, #b01810 0 1px, #6a0a06 1px 2px);
+  clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%);
+}
+@keyframes lantern-sway { 50% { rotate: z 2deg; } }
+
+/* 擺錘鐘 */
+.decor.wall-clock svg { display: block; width: 100%; height: 100%; filter: brightness(0.55) sepia(0.3); }
+.dc-pendulum { transform-box: view-box; transform-origin: 30px 49px; animation: pendulum 2s ease-in-out infinite; }
+@keyframes pendulum { 0%, 100% { rotate: 7deg; } 50% { rotate: -7deg; } }
+
+/* 撕的農民曆：白紙紅字，一大疊 */
+.decor.almanac {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 3px;
+  box-sizing: border-box;
+  background: linear-gradient(#e8dfcc, #cbbfa4);
+  box-shadow: 0 3px 0 #b7aa8e, 0 5px 0 #a3967a, 0 6px 4px rgba(0, 0, 0, 0.5);
+  filter: brightness(0.42) sepia(0.4);
+  color: #2a1a10;
+  font-family: var(--serif);
+  line-height: 1.1;
+}
+.decor.almanac em { font-style: normal; font-size: 7px; background: #9a1a10; color: #f0dcc0; width: 100%; text-align: center; }
+.decor.almanac b { font-size: 26px; color: #9a1a10; margin: 2px 0; }
+.decor.almanac p { margin: 0; font-size: 6px; white-space: nowrap; }
+.decor.almanac p span { color: #9a1a10; font-weight: 900; margin-right: 2px; }
+.decor.almanac small { font-size: 5px; margin-top: 2px; opacity: 0.8; }
+
+/* 鐵窗花窗戶：外面是深夜，對面樓的一點冷光 */
+.decor.window-night { overflow: hidden; box-shadow: inset 0 0 0 4px #2a2018, 0 0 0 3px #1a120c; }
+.decor.window-night .night {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 20% 14% at 72% 30%, rgba(120, 150, 170, 0.18), transparent 70%),
+    linear-gradient(90deg, transparent 49%, rgba(0, 0, 0, 0.6) 49% 51%, transparent 51%),
+    linear-gradient(#0c1218, #05080a);
+}
+.decor.window-night svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(0.55); }
+.decor.curtain {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0 3px, transparent 3px 9px, rgba(255, 220, 180, 0.06) 9px 11px, transparent 11px 16px),
+    linear-gradient(rgba(20, 6, 4, 0.55), rgba(10, 3, 2, 0.75)),
+    var(--tx-floral) 0 0 / 70px 70px;
+  border-radius: 0 0 6px 6px;
+}
+
+/* 獎狀：泛黃的紙、描金的框 */
+.decor.certificate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 7px;
+  box-sizing: border-box;
+  background: linear-gradient(#d8c8a0, #bba77c);
+  border: 3px solid #4a3218;
+  box-shadow: inset 0 0 0 2px #9a7a3a, 0 3px 6px rgba(0, 0, 0, 0.6);
+  filter: brightness(0.38) sepia(0.5);
+}
+.decor.certificate b { font: 900 10px var(--serif); color: #8a1a10; letter-spacing: 0.2em; }
+.decor.certificate i { display: block; width: 88%; height: 2px; background: rgba(40, 30, 20, 0.45); }
+
+/* 舊月曆海報：褪色的風景畫，底下一條紅字 */
+.decor.calendar-poster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px;
+  box-sizing: border-box;
+  background: linear-gradient(#e2d6bc, #c6b692);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
+  filter: brightness(0.35) sepia(0.45);
+}
+.decor.calendar-poster .scene {
+  width: 100%;
+  height: 64%;
+  background:
+    radial-gradient(ellipse 30% 20% at 70% 30%, #f0d8a0, transparent 70%),
+    linear-gradient(160deg, transparent 50%, #3a5a40 50% 70%, transparent 70%),
+    linear-gradient(200deg, transparent 55%, #4a6a48 55%),
+    linear-gradient(#8ab0c0, #c8b890);
+}
+.decor.calendar-poster b { font: 900 10px var(--serif); color: #9a1a10; margin-top: 4px; letter-spacing: 0.1em; }
+.decor.calendar-poster i { display: block; width: 100%; flex: 1; margin-top: 3px; background: repeating-linear-gradient(90deg, rgba(40, 30, 20, 0.25) 0 1px, transparent 1px 14.28%); }
+
+/* ---------------------------------------------------------------- 走廊 */
+.fp.room-corridor {
+  /* 同 game.css 的配置（木頭護牆板、壓條、斑駁的白牆），只把底下的平塗換成真正的灰泥與木紋材質 */
+  --hall-paint:
+    linear-gradient(#2a1c11, #1a110a) 0 calc(100% - 140px) / 100% 7px no-repeat,
+    radial-gradient(ellipse 40px 60px at 50% 100%, rgba(8, 6, 3, 0.8), transparent 70%) 0 100% / 190px 140px repeat-x,
+    radial-gradient(ellipse 16px 44px at 50% 35%, rgba(18, 12, 6, 0.5), transparent 70%) 37px 100% / 130px 140px repeat-x,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0 2px, transparent 2px 24px) 0 100% / 100% 140px no-repeat,
+    linear-gradient(rgba(74, 53, 34, 0.35), rgba(54, 37, 22, 0.45)) 0 100% / 100% 140px no-repeat,
+    var(--tx-wood) 0 100% / 48px 140px repeat-x,
+    linear-gradient(180deg, transparent 45%, rgba(40, 32, 24, 0.4) 66%),
+    radial-gradient(ellipse 60px 44px at 30% 40%, rgba(84, 74, 58, 0.32), transparent 70%) 0 0 / 230px 300px,
+    radial-gradient(ellipse 34px 70px at 70% 62%, rgba(70, 60, 46, 0.28), transparent 70%) 0 0 / 370px 330px,
+    linear-gradient(rgba(182, 174, 156, 0.3), rgba(140, 133, 118, 0.42)),
+    var(--tx-plaster) 0 0 / 380px 380px;
+}
+.fp.room-corridor .floor {
+  background:
+    var(--floor-dark),
+    var(--floor-glow),
+    radial-gradient(ellipse 3.5% 60% at 50% 50%, rgba(255, 196, 80, 0.32), transparent 80%),
+    /* 濕濕的磨石子：燈正下方一道反光 */
+    radial-gradient(ellipse 1.6% 30% at 50% 50%, rgba(255, 226, 160, 0.16), transparent 80%),
+    linear-gradient(90deg, rgba(150, 110, 60, 0.35) 0 1.5px, transparent 1.5px) 0 0 / 140px 140px,
+    linear-gradient(rgba(150, 110, 60, 0.35) 0 1.5px, transparent 1.5px) 0 0 / 140px 140px,
+    linear-gradient(rgba(60, 52, 42, 0.45), rgba(44, 38, 30, 0.55)),
+    var(--tx-terrazzo) 0 0 / 190px 190px;
+}
+.fp.room-corridor .ceiling {
+  background:
+    var(--ceil-dark),
+    radial-gradient(ellipse 3% 70% at 50% 50%, rgba(255, 196, 80, 0.42), transparent 80%),
+    linear-gradient(rgba(58, 53, 45, 0.55), rgba(58, 53, 45, 0.55)),
+    var(--tx-ceiling) 0 0 / 420px 420px;
+}
+
+/* ---------------------------------------------------------------- 臥室 */
+/* 臥室：泛黃的灰泥牆，下半截深色木護牆；地板是舊的長條木地板 */
+.fp.room-bedroom .wall {
+  background:
+    linear-gradient(180deg, rgba(243, 206, 133, 0.05), transparent 18%, rgba(0, 0, 0, 0.35)),
+    linear-gradient(#2a1a10, #170d06) 0 calc(100% - 126px) / 100% 7px no-repeat,
+    linear-gradient(rgba(60, 38, 22, 0.35), rgba(36, 22, 12, 0.55)) 0 100% / 100% 126px no-repeat,
+    var(--tx-wood) 0 100% / 44px 126px repeat-x,
+    radial-gradient(ellipse 50px 120px at 40% 0%, rgba(84, 62, 34, 0.35), transparent 70%) 0 0 / 300px 420px repeat-x,
+    linear-gradient(rgba(52, 38, 28, 0.78), rgba(30, 22, 16, 0.86)),
+    var(--tx-plaster) 0 0 / 360px 360px;
+}
+.fp.room-bedroom .floor {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(243, 206, 133, 0.5), transparent 26%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.4) 0 2px, transparent 2px 46px),
+    linear-gradient(rgba(40, 26, 16, 0.5), rgba(24, 15, 9, 0.6)),
+    var(--tx-wood) 0 0 / 46px 200px;
+}
+.fp.room-bedroom .ceiling { background: linear-gradient(rgba(18, 14, 10, 0.75), rgba(18, 14, 10, 0.75)), var(--tx-ceiling) 0 0 / 420px 420px; }
+.fp.room-bedroom .decor.calendar-poster { filter: brightness(0.5) sepia(0.45); }
+
+/* ---------------------------------------------------------------- 玄關 */
+/* 玄關：下半截灰色的石磚，上半截發黑的灰泥；大門是生鏽的紅漆鐵門，門兩邊貼滿舊廣告紙 */
+.fp.room-altar .wall {
+  background:
+    linear-gradient(rgba(16, 12, 9, 0.72), rgba(8, 6, 4, 0.88)),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.55) 0 2px, transparent 2px 70px) 0 100% / 100% 168px no-repeat,
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0 2px, transparent 2px 42px) 0 100% / 100% 168px no-repeat,
+    linear-gradient(#77756e, #5e5c56) 0 100% / 100% 168px no-repeat,
+    var(--tx-plaster) 0 0 / 360px 360px;
+}
+.fp.room-altar .wall.north {
+  background:
+    linear-gradient(#2a1f16, #0e0a07) 0 0 / 100% 420px no-repeat,
+    var(--tx-plaster) 0 0 / 360px 360px;
+  background-blend-mode: multiply, normal;
+}
+.fp.room-altar .door.north {
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.45), transparent 16% 84%, rgba(0, 0, 0, 0.45)),
+    linear-gradient(90deg, transparent 78%, #c8c0b0 78% 80%, transparent 80%) 0 55% / 100% 12% no-repeat,
+    linear-gradient(rgba(30, 8, 4, 0.35), rgba(12, 3, 2, 0.6)),
+    var(--tx-iron) 0 0 / 240px 240px;
+  box-shadow: inset 0 0 0 10px #4a1a10, inset 0 0 0 12px #1a0806, inset 0 0 36px rgba(0, 0, 0, 0.55);
+}
+.fp.room-altar .floor {
+  background:
+    radial-gradient(circle at 50% 10%, rgba(240, 200, 116, calc(0.1 + var(--gate-open) * 0.5)), transparent 55%),
+    linear-gradient(90deg, rgba(150, 110, 60, 0.3) 0 1.5px, transparent 1.5px) 0 0 / 140px 140px,
+    linear-gradient(rgba(150, 110, 60, 0.3) 0 1.5px, transparent 1.5px) 0 0 / 140px 140px,
+    linear-gradient(rgba(24, 18, 13, 0.8), rgba(12, 9, 6, 0.86)),
+    var(--tx-terrazzo) 0 0 / 190px 190px;
+}
+.fp.room-altar .ceiling { background: linear-gradient(rgba(8, 6, 5, 0.85), rgba(8, 6, 5, 0.85)), var(--tx-ceiling) 0 0 / 420px 420px; }
+
+/* 舊廣告紙：白紙黑字或黃紙紅字，被撕了一半、邊緣翹起 */
+.decor.ad-poster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 4px;
+  box-sizing: border-box;
+  background: linear-gradient(#d6cfbf, #bdb29a);
+  color: #1a1410;
+  font-family: var(--serif);
+  line-height: 1.15;
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.55);
+  filter: brightness(0.4) sepia(0.4);
+}
+.decor.ad-poster b { font-size: 17px; font-weight: 900; letter-spacing: 0.05em; }
+.decor.ad-poster p { margin: 2px 0 0; font-size: 7px; white-space: nowrap; }
+.decor.ad-poster u { display: block; width: 100%; height: 22%; margin-top: auto; background: repeating-linear-gradient(90deg, transparent 0 6px, rgba(0, 0, 0, 0.35) 6px 7px); clip-path: polygon(0 0, 100% 0, 100% 70%, 85% 100%, 70% 60%, 50% 100%, 30% 70%, 15% 100%, 0 60%); }
+.decor.ad-poster.yellow { background: linear-gradient(#d8bf72, #b99a48); color: #7a1408; }
+.decor.ad-poster.red { background: #9a1a10; color: #e0c070; }
+.decor.ad-poster.torn { clip-path: polygon(0 4%, 40% 0, 100% 6%, 96% 70%, 72% 100%, 60% 78%, 30% 96%, 4% 80%); }
