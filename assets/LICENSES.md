@@ -12,6 +12,9 @@
 | clues/l1_paper_kai.png | 組內提供，原檔 Clue/深綠开字古咒符-2.png；縮成寬 480 後使用 | 2026-12-02 | 供本遊戲使用 | 抽屜裡的綠符，字為「开」 |
 | audio/l1_bgm.mp3 | 使用者提供，原檔 mp3/Darkest Child - Mysterious & Creepy Music (Kevin MacLeod) - thecreepylullaby.mp3 | 2026-12-02 | 曲名 Darkest Child，Kevin MacLeod（incompetech.com），常見授權為 CC BY 4.0 | 第一關臥室循環背景音樂 |
 | audio/l2_bgm.mp3 | 使用者提供，原檔 mp3/Hell Echo｜地獄回聲般的恐怖音效｜免費無版權音樂音效 ｜Nocopyright Sound - 彬彬無聊做的音樂音效.mp3 | 2026-12-02 | 檔名標為免費無版權（Nocopyright Sound） | 第二關走廊循環背景音樂；節拍遊戲進行時暫停 |
+| audio/l3_bgm.mp3 | 使用者提供，原檔 mp3/第三關.mp3 | 2026-12-09 | 組內提供，供本遊戲使用 | 第三關客廳循環背景音樂 |
+| audio/l3_monster.mp3 | 使用者提供，原檔 mp3/尖叫音效 恐怖音效 綠屏素材 恐怖素材 萬聖節素材 女鬼｜77音效.mp3 | 2026-12-09 | 組內提供，供本遊戲使用 | 第三關跪下後黑影浮現時播放；祈禱擊退或被抓到後切回 l3_bgm |
+| audio/l4_bgm.mp3 | 使用者提供，原檔 mp3/第四關.mp3 | 2026-12-09 | 組內提供，供本遊戲使用 | 第四關玄關循環背景音樂 |
 | audio/l1_peephole.mp3 | Windows 內建語音 Microsoft Hanhan Desktop（zh-TW），音高提高、音量壓低；拖行、悶響、刮門用 Python（numpy / scipy）合成後以 ffmpeg 8 轉成 mp3 | 2026-12-02 | 本機產生，供本遊戲使用 | 台詞：「爸爸」「爸爸，你在哪裡」。對應貓眼劇情：黑影拖過、撞擊、指甲刮門，再接極輕的孩童聲 |
 | images/ultrasound_twins.png | 組員提供（來源待補） | 2026-12-02 | 待補 | 走廊鏡子彩蛋：泛黃的雙胞胎超音波照片 |
 | clues/l3_shard2.png | 組內提供，原檔 Clue/04_fragment_empty_sofa.png | 2026-12-02 | 供本遊戲使用 | 客廳茶壺底下的全家福碎片（二）：沙發右側空著 |

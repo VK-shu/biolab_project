@@ -523,6 +523,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
           flags.hid = true;
           mood.kneel = "";
           pose.pitch = 0;   // 站起來，視線回到前方
+          stopMonsterBgm();
           // 拜完把手上那炷香插進香爐（香就用掉了）
           if (flags.holding === "incense") {
             flags.holding = "";
@@ -697,6 +698,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     caught = true;
     mood.caught = true;
     mood.kneel = "";
+    stopMonsterBgm();
     pose.x = spec.arrive.x;
     pose.z = spec.arrive.z;
     pose.yaw = spec.arrive.yaw;
@@ -1532,6 +1534,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       mood.kneel = "chase";
       mood.pitchTo = chase.LOOK_UP;
       announced = "";
+      startMonsterBgm();
       sting();
     }, chase.SCRATCH_S * 1000);
   }
@@ -1759,10 +1762,17 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     panelNote.textContent = "";
   }
 
-  // 第一關、第二關各自循環背景音樂。節拍遊戲進行時先停掉，結束或中途離開再繼續。
-  const BGM = { bedroom: "/assets/audio/l1_bgm.mp3", corridor: "/assets/audio/l2_bgm.mp3" };
+  // 各關循環背景音樂。節拍遊戲／怪物追擊進行時先停掉，結束再繼續。
+  const BGM = {
+    bedroom: "/assets/audio/l1_bgm.mp3",
+    corridor: "/assets/audio/l2_bgm.mp3",
+    parlor: "/assets/audio/l3_bgm.mp3",
+    altar: "/assets/audio/l4_bgm.mp3",
+  };
+  const MONSTER_BGM = "/assets/audio/l3_monster.mp3";
   let bgm = null;
   let bgmHeld = false;
+  let monsterBgm = null;
   function startBgm() {
     const src = BGM[roomId];
     if (!src) return;
@@ -1782,6 +1792,24 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (!bgm || bgmHeld) return;
     bgm.volume = getVolume();
     if (bgm.paused) bgm.play().catch(() => {});
+  }
+  // 跪下後黑影浮現：改播怪物曲；祈禱擊退或被抓到再切回原本 BGM。
+  function startMonsterBgm() {
+    pauseBgm();
+    if (!monsterBgm) {
+      monsterBgm = track(new Audio(MONSTER_BGM));
+      monsterBgm.loop = true;
+    }
+    monsterBgm.currentTime = 0;
+    monsterBgm.volume = getVolume();
+    monsterBgm.play().catch(() => {});
+  }
+  function stopMonsterBgm() {
+    if (monsterBgm) {
+      monsterBgm.pause();
+      monsterBgm.currentTime = 0;
+    }
+    resumeBgm();
   }
 
   // 打開貓眼的那一下就播。必須寫在點擊當下，瀏覽器才允許出聲。
@@ -1943,6 +1971,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       desktopSession?.stop();
       pauseBgm();
       bgm = null;
+      if (monsterBgm) {
+        monsterBgm.pause();
+        monsterBgm = null;
+      }
       dropSig.forEach((drop) => drop());
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKey);

@@ -513,7 +513,9 @@ export function atExit(pose) {
     gate: pose.x > HX - 0.1 && Math.abs(pose.z - GATE_Z) < 0.35,
   };
 }
-export function canExit() {
+export function canExit(flags, dir) {
+  // 要先祈禱把黑影擊退，才能進玄關
+  if (dir === "gate") return !!flags.hid;
   return true;
 }
 
@@ -557,8 +559,7 @@ export function line(flags, mood, spot, relaxing, clues = []) {
   if (mood.kneel === "scratch") return "四周突然傳來密密麻麻的「沙、沙、沙……」，像有什麼東西在牆壁的夾層裡爬。";
   if (mood.kneel === "chase") {
     if (relaxing && mood.pray > 0) return `閉眼祈禱　${mood.pray.toFixed(1)} / ${PRAY_S} 秒`;
-    if (mood.blinks === 0) return "抬頭一看，那個黑影正浮在神明桌正上方，低頭看著你。閉上眼祈禱，放鬆七秒。";
-    return `眨眼會讓祂靠近。已眨 ${mood.blinks} / ${BLINK_LIMIT} 次。閉眼放鬆七秒，就能逃過。`;
+    return "抬頭一看，那個黑影正浮在神明桌正上方，低頭看著你。閉上眼祈禱，放鬆七秒。";
   }
   if (mood.caught) return `祂抓住你了（失誤 ${flags.caughtCount || 0} / ${MAX_CAUGHT}）。你被退回客廳門口。`;
   if (mood.tv === "snow") return "螢幕閃出一片雪花。";
@@ -583,7 +584,9 @@ export function line(flags, mood, spot, relaxing, clues = []) {
   if (spot === "altar") return "神明桌上的牌位被紅布蒙住。香爐插著三炷歪斜的長香，煙卻直直地往上升。";
   if (spot === "cushion") return flags.hid ? "暗紅色的舊跪墊。" : "神明桌前擺著一個暗紅色的舊跪墊。";
   if (spot === "kitchen") return "這面牆好像少了什麼。";
-  if (spot === "gate") return "往玄關的走道。";
+  if (spot === "gate") {
+    return flags.hid ? "往玄關的走道。" : "往玄關的走道被一股冷意擋住。得先把這裡的事了結。";
+  }
   if (spot === "back") return "回走廊的轉角。";
   return "從小住到大的客廳，現在只剩神明桌和電視櫃上的燭光。";
 }
