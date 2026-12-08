@@ -1,6 +1,10 @@
 // 第一關：臥室。專注浮字 → 握拳點亮 → 貓眼／照片／密碼櫃 → 貼符推門。
 
-import { HALF, M, box, decal, face, padlock, shell } from "../../shared/space.js";
+import { M, box, decal, face, padlock, shell } from "../../shared/space.js";
+
+// 臥室的半寬（公尺）。原本共用 space.js 的 HALF = 5.4（10.8 公尺見方，太空曠），
+// 12/08 縮小三分之一成 7.2 公尺見方；家具尺寸不變，位置都跟著牆走。
+const HALF = 3.6;
 
 // 家具的背面貼齊踢腳板內緣。座標：x 往東（面向書桌時的左手邊）、z 往南（書桌那面牆），單位公尺。
 const IN = HALF - 0.13;
@@ -8,7 +12,7 @@ const BED = { x: IN - 0.8, z: -0.25, w: 1.6, l: 2.3, h: 0.6 };
 const STAND = { x: IN - 0.275, z: 1.55, w: 0.55, d: 0.62, h: 0.66 };
 const DESK = { x: -1.3, z: IN - 0.34, w: 1.7, d: 0.68, h: 0.74 };
 // 正前方的牆、書桌右手邊；窗台比桌面高一點
-const WINDOW = { x: DESK.x - DESK.w / 2 - 0.7 - 0.55, w: 1.1, h: 1.1, lift: 0.95 };
+const WINDOW = { x: DESK.x - DESK.w / 2 - 0.2 - 0.55, w: 1.1, h: 1.1, lift: 0.95 };
 const CHAIR = { x: DESK.x, z: DESK.z - DESK.d / 2 - 0.2 };   // 椅子靠在書桌前，座板前緣快碰到桌子
 const OUTLET_X = DESK.x - DESK.w / 2 - 0.3;   // 書桌和窗戶之間的牆上插座
 const SWITCH = { x: 0.8, lift: 1.15 };        // 門的右手邊（從房間裡看）的電燈開關
@@ -21,6 +25,8 @@ export const meta = {
   title: "臥室",
   mood: "dark",
   clock: "",
+  hx: HALF,
+  hz: HALF,
   // 在床邊靠床頭的地方醒來，背對床、面向房間的另一頭
   arrive: { x: BED.x - BED.w / 2 - 0.42, z: 0.55, yaw: -Math.PI / 2, pitch: -0.08 },
   exits: [{ dir: "north", to: "corridor" }],
@@ -35,7 +41,7 @@ export const meta = {
 };
 
 export function build(world) {
-  shell(world, { southDoor: false, marks: 0 });
+  shell(world, { southDoor: false, marks: 0, hx: HALF, hz: HALF });
   const north = world.querySelector(".door.north");
   const yellow = document.createElement("img");
   yellow.className = "door-mark";

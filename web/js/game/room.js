@@ -619,7 +619,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (mark) mark.classList.toggle("on", flags.stuck);
     const northDoor = view.querySelector(".door.north");
     if (roomId === "bedroom" && northDoor) {
-      const z = -HALF * M + 14;
+      const z = -hz * M + 14;
       northDoor.style.transform = flags.door
         ? `translate(-50%, -108%) translateX(130px) translateZ(${z}px)`
         : `translate(-50%, -108%) translateZ(${z}px)`;
