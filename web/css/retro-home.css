@@ -400,6 +400,7 @@
 /* 牛皮紙色的瓦楞紙箱：側面有細細的瓦楞直紋、邊角磨得較深，上蓋中間一條膠帶；側面用黑色麥克筆寫內容 */
 .carton {
   background:
+    linear-gradient(var(--shade), var(--shade)),
     linear-gradient(90deg, rgba(0, 0, 0, 0.28), transparent 8% 92%, rgba(0, 0, 0, 0.28)),
     linear-gradient(rgba(0, 0, 0, 0.1), transparent 12% 85%, rgba(0, 0, 0, 0.3)),
     repeating-linear-gradient(90deg, rgba(60, 36, 14, 0.07) 0 1px, transparent 1px 4px),
@@ -408,11 +409,13 @@
   display: grid;
   place-items: center;
 }
-.carton { filter: brightness(0.72) saturate(0.85); }
-.carton.north, .carton.south { filter: brightness(0.66) saturate(0.85); }
-.carton.east, .carton.west { filter: brightness(0.55) saturate(0.85); }
+/* 明暗用一層半透明黑蓋上去，不用 filter：紙箱有幾百個面，每個面都開 filter 會讓畫面很卡 */
+.carton { --shade: rgba(8, 6, 4, 0.28); }
+.carton.north, .carton.south { --shade: rgba(8, 6, 4, 0.34); }
+.carton.east, .carton.west { --shade: rgba(8, 6, 4, 0.45); }
 .carton.top {
   background:
+    linear-gradient(var(--shade), var(--shade)),
     linear-gradient(90deg, transparent 42%, rgba(196, 176, 130, 0.55) 42% 58%, transparent 58%),
     linear-gradient(transparent 49.4%, rgba(40, 24, 10, 0.55) 49.4% 50.6%, transparent 50.6%),
     linear-gradient(135deg, #b08a56, #8e6a3c);
@@ -421,6 +424,7 @@
 /* 開著的箱子：上蓋是一個黑洞，露出裡面塞的東西的影子 */
 .carton.open.top {
   background:
+    linear-gradient(var(--shade), var(--shade)),
     radial-gradient(ellipse 60% 50% at 45% 55%, rgba(60, 50, 40, 0.9), #0e0a06 75%),
     #0e0a06;
   box-shadow: inset 0 0 0 3px #8e6a3c, inset 0 0 0 4px rgba(40, 24, 10, 0.6);
@@ -437,6 +441,7 @@
 /* 泡過水：側面一大片深色水漬、下緣發黑發軟 */
 .carton.stained:not(.top) {
   background:
+    linear-gradient(var(--shade), var(--shade)),
     radial-gradient(ellipse 55% 45% at 35% 85%, rgba(40, 22, 8, 0.55), transparent 70%),
     radial-gradient(ellipse 30% 25% at 70% 40%, rgba(50, 30, 10, 0.35), transparent 70%),
     linear-gradient(transparent 70%, rgba(20, 10, 4, 0.5)),
@@ -446,6 +451,7 @@
 }
 .carton.stained.top {
   background:
+    linear-gradient(var(--shade), var(--shade)),
     radial-gradient(ellipse 50% 40% at 60% 40%, rgba(40, 22, 8, 0.45), transparent 70%),
     linear-gradient(90deg, transparent 42%, rgba(160, 140, 100, 0.3) 42% 48%, transparent 48%),
     linear-gradient(transparent 49.4%, rgba(40, 24, 10, 0.55) 49.4% 50.6%, transparent 50.6%),
@@ -457,6 +463,7 @@
 }
 .carton.torn.top {
   background:
+    linear-gradient(var(--shade), var(--shade)),
     linear-gradient(90deg, transparent 42%, rgba(196, 176, 130, 0.55) 42% 58%, transparent 58%) 0 0 / 100% 46% no-repeat,
     linear-gradient(transparent 49.4%, rgba(40, 24, 10, 0.55) 49.4% 50.6%, transparent 50.6%),
     linear-gradient(135deg, #b08a56, #8e6a3c);
@@ -465,6 +472,7 @@
 /* 被壓扁：側面中間鼓出來的皺摺，邊線歪掉 */
 .carton.crushed:not(.top) {
   background:
+    linear-gradient(var(--shade), var(--shade)),
     linear-gradient(176deg, transparent 38%, rgba(0, 0, 0, 0.35) 44%, rgba(255, 230, 190, 0.08) 48%, transparent 56%),
     linear-gradient(184deg, transparent 58%, rgba(0, 0, 0, 0.25) 64%, transparent 70%),
     linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 10% 90%, rgba(0, 0, 0, 0.3)),

@@ -55,6 +55,11 @@ const CARTONS = (() => {
         const nearWall = Math.abs(cx - wallX) < 0.4;
         // 靠牆的疊到頂住天花板，中間那排疊到一個人高，靠走道的矮一點
         const layers = nearWall ? 5 + Math.floor(rand() * 2) : mid(cx) ? 3 + Math.floor(rand() * 3) : 2 + Math.floor(rand() * 2);
+        // 貼著牆的那一面看不到，不畫（省效能）：西邊那排的西面、東邊那排的東面、最北一排的北面
+        const hide = [];
+        if (nearWall) hide.push(wallX < 0 ? "west" : "east");
+        if (cz === rows[0]) hide.push("north");
+        const first = out.length;
         let lift = 0;
         for (let k = 0; k < layers; k++) {
           const shrink = k * 0.02;
@@ -71,9 +76,12 @@ const CARTONS = (() => {
             label: rand() < 0.22 ? CARTON_LABELS[Math.floor(rand() * CARTON_LABELS.length)] : "",   // 大部分不寫字
             open: k === layers - 1 && rand() < 0.3,          // 最上面那個偶爾是開著的
             wear,
+            hide: [...hide, "top"],                           // 上蓋被上面那個壓住，看不到
           });
           lift += h;
         }
+        // 最上面那個的上蓋看得到
+        if (out.length > first) out[out.length - 1].hide = hide;
       }
     }
   };
@@ -304,6 +312,8 @@ function buildCartons(world) {
     g.style.transform = `translate3d(${c.x * M}px, 0, ${c.z * M}px) rotateY(${c.turn}deg)`;
     world.append(g);
     const b = box(g, `carton${c.open ? " open" : ""}${c.wear ? ` ${c.wear}` : ""}`, 0, 0, c.w, c.h, c.d, c.lift);
+    // 看不到的面直接拿掉，少畫幾百個面（這個房間的紙箱很多，畫面會卡）
+    for (const side of c.hide || []) b.querySelector(`.carton.${side}`)?.remove();
     if (c.label) {
       for (const side of [".south", ".north", ".east", ".west"]) {
         const f = b.querySelector(`.carton${side}`);
