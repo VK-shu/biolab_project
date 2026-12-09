@@ -260,12 +260,8 @@
     radial-gradient(ellipse 3% 70% at 50% 50%, rgba(255, 196, 80, 0.42), transparent 80%),
     #3a352d;
 }
-/* 螢幕正下方牆上的破洞：參差的黑洞，邊緣一圈剝落的灰泥 */
-.wall-hole {
-  border-radius: 46% 54% 40% 60% / 55% 45% 58% 42%;
-  background: radial-gradient(ellipse at 50% 45%, #000 55%, #0d0a08 70%, rgba(60, 50, 40, 0.6) 82%, transparent 90%);
-  box-shadow: 0 0 0 3px rgba(150, 140, 125, 0.35), 0 0 10px 4px rgba(40, 32, 24, 0.5);
-}
+/* 螢幕正下方牆上的裂縫（形狀是 02_rhythm 的 CRACK_SVG） */
+.wall-hole svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* 看完日記後才出現：西邊盡頭的牆與左手邊的轉角（轉進去 5 公尺的窄走道，盡頭是客廳門口，暗紅的燭光從那裡透出來），東邊的鏡子 */
 .turn-face, .turn-trim, .mirror-wall, .mirror-frame { display: none; }
 .fp.west-open .turn-face, .fp.west-open .turn-trim, .fp.west-open .mirror-wall, .fp.west-open .mirror-frame { display: block; }
@@ -494,12 +490,14 @@
     radial-gradient(ellipse 26px 22px at 42% 92%, #8f897c 60%, transparent 62%),
     linear-gradient(#5a554b, #2e2b26);
 }
+/* 臥室門上的貓眼：門的正中間、眼睛的高度（離地約 1.56 公尺），一般門上那種小小一顆：
+   黃銅圈、黑色鏡片，鏡片正中間一點紅光 */
 .peephole {
-  width: 36px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 40%, #2a3038, #050505 70%);
-  box-shadow: 0 0 0 6px #3a2a1c, 0 0 18px rgba(180, 40, 40, 0.35);
+  background: radial-gradient(circle at 50% 50%, #c42a1c 0 14%, #2a0806 24%, #12161a 42%, #050505 72%);
+  box-shadow: 0 0 0 1.2px #8a6a3a, 0 0 0 2.2px #2a1a10, 0 0 5px rgba(200, 40, 30, 0.45);
 }
+.door .face.peephole { left: 50%; top: 24%; }
 .warning { background: rgba(20, 12, 8, 0.2); }
 .altar {
   background: linear-gradient(#3a2418, #140c08);
@@ -875,6 +873,7 @@
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template: 100% / 100%;   /* 鬼臉的 118% 要對螢幕高度算；不給格線大小的話，換成圖檔時會被圖的原始尺寸撐大 */
   place-items: center;
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 50%, rgba(110, 0, 0, 0.35), #000 72%);
@@ -1084,7 +1083,6 @@
 .py-code, .py-out { margin: 0; padding: 6px 8px; font-family: Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 .py-code { background: rgba(0, 0, 0, 0.45); color: var(--bone); }
 .py-out { background: rgba(0, 0, 0, 0.25); color: #7cd4a6; }
-.py-entry p.py-hint { margin-top: 6px; color: #ff7a5c; font-style: italic; }
 
 /* 劇情 p1：門外極輕的孩童聲音，慢慢浮現；主角的獨白 */
 .sheet-note.voice-line {
@@ -1232,7 +1230,6 @@
 .book-page.father_diary { background: linear-gradient(165deg, #ece3cc, #d4c6a2); }
 .diary-entry { margin-bottom: 12px; }
 .diary-entry b { display: block; color: #4a3220; font-size: 15px; letter-spacing: 0.08em; }
-.book-end { margin-top: 10px; color: #6b5a40; font-size: 15px; font-style: italic; }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
 .sheet-actions .btn { margin: 0; }
 .eye {
@@ -1773,18 +1770,19 @@
 .opening { background: #070504; box-shadow: inset 0 0 24px #000; display: none; }
 .fp.open .opening { display: block; }
 .fp.open .door.north { transform-origin: 50% 100%; }
+/* 「才」貼在貓眼下面（門高的 33% 起）。綠符「开」形狀一樣、大一點點，貼在同一個位置，整張蓋住「才」 */
 .door-mark {
   position: absolute;
   left: 50%;
-  top: 16%;
-  width: 38px;
+  top: 33%;
+  width: 34px;
   height: auto;
-  margin-left: -19px;
+  margin-left: -17px;
   display: block;
   pointer-events: none;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
 }
-.door-mark.green { display: none; top: 54%; margin-left: -4px; }
+.door-mark.green { display: none; top: calc(33% - 3px); width: 36px; margin-left: -18px; }
 .door-mark.green.on { display: block; }
 .paper-row { display: flex; justify-content: center; gap: 16px; margin: 8px 0 12px; }
 .paper-shot { height: 240px; width: auto; object-fit: contain; }
@@ -1882,10 +1880,53 @@
 }
 .fp-hud span { letter-spacing: 0.4em; }
 .fp-hud .btn, .settings-panel { pointer-events: auto; }
+/* 右上角：背包、設定。疊在 .sheet（z-index 6）上面：視窗窄的時候背包清單會伸到右上角，
+   按鈕不能被蓋住，不然沒辦法再按一次背包把它關掉；設定選單也要蓋在清單上面 */
+.hud-right { position: relative; z-index: 7; display: flex; align-items: center; gap: 10px; }
+.hud-bag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 14px;
+  padding-right: 18px;
+}
+.fp-hud .hud-bag span { letter-spacing: normal; }
+.hud-bag svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.hud-bag .bag-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 11px/17px var(--sans);
+  text-align: center;
+}
+.hud-bag .bag-count[hidden] { display: none; }
+/* 收到新線索：按鈕亮兩下 */
+.hud-bag.new { animation: bag-new 0.8s ease-out 2; }
+@keyframes bag-new {
+  0% { box-shadow: 0 0 0 0 rgba(216, 178, 76, 0.75); background: rgba(216, 178, 76, 0.22); }
+  100% { box-shadow: 0 0 0 10px rgba(216, 178, 76, 0); background: transparent; }
+}
 .settings-panel {
   position: absolute;
   top: 64px;
   right: 16px;
+  z-index: 7;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2416,6 +2457,40 @@
 .note-paper p { margin: 0 0 2px; transform: skewX(-4deg); }
 .note-paper p:nth-child(3) { margin-left: 0.6em; }
 .note-paper p:last-child { margin-top: 8px; }
+/* 便條最後一句底下的紅筆字：比較大、寫得很用力、歪向一邊 */
+.note-paper p.note-red {
+  margin: 10px 0 0 30%;
+  color: #b3170f;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  transform: rotate(-5deg) skewX(-6deg);
+}
+/* 爸媽硬塞進書包的家規：同一種紙，一行標題、三條用原子筆寫的 */
+.rules-paper b { display: block; margin-bottom: 6px; text-align: center; font-size: 18px; letter-spacing: 0.3em; }
+.rules-paper ol { margin: 0; padding-left: 1.6em; }
+.rules-paper li { margin-bottom: 6px; transform: skewX(-4deg); }
+.rules-paper li::marker { color: #b3170f; font-weight: 700; }
+/* 拼好的全家福翻到背面：泛黃的相紙，兩行在香爐上烘出來的淡褐色字 */
+.photo-back {
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  min-height: 220px;
+  margin: 6px 0 10px;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(120, 70, 20, 0.18), transparent 70%),
+    repeating-linear-gradient(8deg, transparent 0 7px, rgba(28, 18, 8, 0.07) 7px 8px),
+    #d9c9a3;
+  border: 6px solid #efe6d0;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  color: rgba(110, 66, 24, 0.82);
+  font-family: "DFKai-SB", "BiauKai", "KaiTi", "STKaiti", serif;
+  font-size: 24px;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+.photo-back p { margin: 0; filter: blur(0.3px); }
 /* ========== 第四關：玄關 ==========
    小而窄的空間，唯一的光是門縫下滲進來的黃光。推門的過程中 room.js 會把 --gate-open
    從 0 推到 1：門縫的光愈來愈亮、整間玄關跟著亮起來（好結局的晨光就是這樣進來的）。 */
@@ -2672,6 +2747,11 @@
   box-shadow: 0 0 10px 3px rgba(178, 42, 28, 0.8);
 }
 .gate-lock.green .gate-led { background: #4fbf63; box-shadow: 0 0 12px 4px rgba(79, 191, 99, 0.8); }
+/* 密碼 A 對了、但全家福已經湊齊：綠燈一閃一閃，等玩家決定要不要就這樣自己出去 */
+.gate-lock.ask .gate-screen b { color: #6cc47a; text-shadow: 0 0 12px rgba(80, 200, 110, 0.7); }
+.gate-lock.ask .gate-led { background: #4fbf63; box-shadow: 0 0 12px 4px rgba(79, 191, 99, 0.8); animation: led-blink 0.9s steps(2, end) infinite; }
+@keyframes led-blink { 50% { opacity: 0.2; } }
+.gate-ask { margin-top: 10px; text-align: center; color: #e2c88a; font-style: italic; }
 .gate-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .gate-key {
   display: flex;
@@ -2777,3 +2857,70 @@
   text-align: center;
   opacity: 0.6;
 }
+
+/* ==== 鍵盤按按鈕（shared/keynav.js）：C 往左、D 往右、Q 按下 ==== */
+/* 目前選到的按鈕：一圈燭光色的框 */
+.kb-sel {
+  outline: 2px solid var(--candle);
+  outline-offset: 2px;
+  box-shadow: 0 0 14px rgba(243, 206, 133, 0.45);
+}
+/* 按鈕底下的操作提示 */
+.kb-hint {
+  margin: 10px 0 0;
+  color: var(--ash);
+  font: 13px var(--sans);
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+.kb-hint kbd, .fp-hud kbd, .act::before {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 4px;
+  border: 1px solid rgba(216, 178, 76, 0.55);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: var(--paper);
+  font: 700 11px/1.5 var(--sans);
+  letter-spacing: 0;
+  text-align: center;
+}
+/* 不在視窗裡的（標題、結局、走廊的螢幕桌面）：提示浮在畫面最下面 */
+.kb-hint.floating {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  z-index: 60;
+  margin: 0;
+  padding: 6px 16px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(216, 178, 76, 0.3);
+  border-radius: 4px;
+  background: rgba(8, 6, 5, 0.85);
+  pointer-events: none;
+}
+/* 房間裡的動作按鈕：前面標一個 Q */
+.act::before { content: "Q"; margin-right: 8px; }
+/* 右上角按鈕上的按鍵：背包 E、設定 Esc */
+.fp-hud kbd { margin-left: 6px; font-size: 10px; }
+.settings-volume { grid-template-columns: auto auto 1fr auto auto; }
+.settings-volume .vol-step { padding: 2px 9px; line-height: 1.2; }
+/* 自己畫的確認框（取代瀏覽器的 confirm，鍵盤也按得到） */
+.kb-modal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(420px, calc(100% - 40px));
+  padding: 20px 22px 16px;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(#1a120c, #100c09);
+  border: 1px solid var(--paper);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 24px 60px rgba(0, 0, 0, 0.55);
+  color: var(--bone);
+  font-family: var(--sans);
+}
+.kb-modal p { margin: 0; line-height: 1.6; }

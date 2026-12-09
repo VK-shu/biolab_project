@@ -71,9 +71,10 @@ export const meta = {
   hx: HX,
   hz: HZ,
   arrive: { x: BACK_X, z: -HZ + 0.85, yaw: Math.PI, pitch: 0 },
-  // 回走廊：出現在轉角走道裡、面向走廊；往玄關：另一位組員負責那一關
+  // 回走廊：出現在轉角走道裡、面向走廊；往玄關：另一位組員負責那一關。
+  // door：要走到門口按「開門」才會離開（不會一走近就自動換場景），值是 target() 的那個位置
   exits: [
-    { dir: "back", to: "corridor", at: { x: -13.0, z: 4.4, yaw: 0, pitch: 0 } },
+    { dir: "back", to: "corridor", at: { x: -13.0, z: 4.4, yaw: 0, pitch: 0 }, door: "back" },
     { dir: "gate", to: "altar" },
   ],
   solids: [
@@ -501,8 +502,7 @@ export function target(pose, flags, mood = {}, { eye = 1.55, diaryTaken = false 
 export function walkBounds(flags, pose) {
   const b = { minX: -HX + PAD, maxX: HX - PAD, minZ: -HZ + PAD, maxZ: HZ - PAD };
   if (!pose) return b;
-  if (Math.abs(pose.x - BACK_X) <= 0.3) b.minZ = -HZ - 0.5;
-  if (pose.z < -HZ + PAD - 0.001) Object.assign(b, { minX: BACK_X - 0.3, maxX: BACK_X + 0.3 });
+  // 回走廊的門口改成按「開門」才走（見 meta.exits 的 door），不再讓人走進門洞裡
   if (Math.abs(pose.z - GATE_Z) <= 0.3) b.maxX = HX + 0.5;
   if (pose.x > HX - PAD + 0.001) Object.assign(b, { minZ: GATE_Z - 0.3, maxZ: GATE_Z + 0.3 });
   return b;
@@ -523,8 +523,7 @@ export function actLabel(flags, spot, { has = () => false } = {}) {
   if (spot === "cushion" && !flags.hid) return "跪下";
   if (spot === "burner") {
     if (flags.hid && !has("photo_shard_3")) return "撥開香灰";
-    if (has("photo_shard_1") && has("photo_shard_2") && has("photo_shard_3") && !flags.baked) return "把三片碎片拼起來，放到香爐上烤";
-    return "查看香爐";
+    return "查看香爐";   // 碎片要拼起來拿去烤，不在按鈕上提示
   }
   if (spot === "incense" && !has("incense")) return "拿一炷香";
   if (spot === "candle" && flags.holding === "incense" && !flags.incenseLit) return "用燭火點香";
@@ -533,6 +532,7 @@ export function actLabel(flags, spot, { has = () => false } = {}) {
   if (spot === "diary") return "撿起來看";
   if (spot === "tv") return "打開電視";
   if (spot === "kitchen") return "摸摸這面牆";
+  if (spot === "back") return "開門";
   return "";
 }
 
@@ -542,8 +542,15 @@ export const TOUCH_TEXT = {
   incense: "從香筒裡抽了一炷還沒點的香，收進背包。",
   burnerEmpty: "香灰積得很厚，裡面什麼也沒有。",
   burnerShard: "撥開還溫溫的香灰，底下埋著一角照片。",
-  burnerDone: "香爐裡只剩香灰。",
-  bake: "你把三片碎片拼在一起，放到香爐上方。熱氣慢慢烘著照片的背面……",
+  burnerDone: "香爐裡只剩香灰，摸起來還是熱的。",
+  bake: "你把三片碎片拼在一起，湊到香爐上方。熱氣慢慢烘著照片的背面……",
+  // 從背包拿東西湊到香爐上方
+  bakeOne: "相片的背面被烘得微微發黃，好像有字要浮出來，可是只有這一角，看不出寫了什麼。",
+  bakeDone: "照片已經烤過了，背面的字都浮出來了。",
+  bakeFamily: "烘了半天，那張臉被塗掉的全家福一點變化也沒有。",
+  bakePaper: "紙一湊近，邊緣就開始焦黃捲起。你趕緊拿開。",
+  bakeIncense: "香爐裡只剩溫溫的灰，沒有火，點不著。",
+  bakeOther: "湊到香爐上方烘了一會兒，什麼也沒發生。",
   teapot: "你把茶壺提起來，底下黏著那張相片，被冷茶浸得皺皺的。",
   tvDead: "按了好幾下開關，電視一點反應都沒有。",
   hold: "從香筒裡抽了一炷香，拿在手上。",
@@ -587,7 +594,7 @@ export function line(flags, mood, spot, relaxing, clues = []) {
   if (spot === "gate") {
     return flags.hid ? "往玄關的走道。" : "往玄關的走道被一股冷意擋住。得先把這裡的事了結。";
   }
-  if (spot === "back") return "回走廊的轉角。";
+  if (spot === "back") return "回走廊的門口。";
   return "從小住到大的客廳，現在只剩神明桌和電視櫃上的燭光。";
 }
 

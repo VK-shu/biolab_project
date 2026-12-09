@@ -1,6 +1,6 @@
 // 第一關：臥室。專注浮字 → 握拳點亮 → 貓眼／照片／密碼櫃 → 貼符推門。
 
-import { M, box, decal, face, padlock, shell } from "../../shared/space.js";
+import { EYE, M, box, decal, face, padlock, shell } from "../../shared/space.js";
 
 // 臥室的大小（公尺）。原本共用 space.js 的 HALF = 5.4（10.8 公尺見方，太空曠），
 // 12/08 縮小；12/09 依組員的配置重排，房間剛好放得下家具：東西向 6.1、南北向 6.6 公尺。
@@ -137,7 +137,9 @@ export function build(world) {
   green.className = "door-mark green";
   green.alt = "开";
   green.src = "/assets/clues/l1_paper_kai.png";
-  north.append(yellow, green, face("peephole", 28, 28, "translate(-50%, -20%)"));
+  // 貓眼：門的正中間、眼睛的高度，一般門上那種小小的一顆（位置在 game.css 的 .door .peephole）。
+  // 「才」符貼在貓眼下面；綠符「开」貼上去時整張蓋住「才」。
+  north.append(yellow, green, face("peephole", 6, 6, "translate(-50%, -50%)"));
   world.append(face("opening", 100, 250, `translate(-50%, -108%) translateZ(${-HZ * M + 18}px)`));
   world.append(face("doorslit", 90, 10, `translate(-50%, -100%) translateY(${-0.02 * M}px) translateZ(${-HZ * M + 36}px)`));
   world.append(face("rug", 320, 220, `translate(-50%, -50%) rotateX(90deg) translateZ(4px)`));
@@ -451,13 +453,20 @@ export function canExit(flags) {
   return !!flags.door;
 }
 
+// 門上的東西離地多高（公尺）：貓眼中心約 1.56，「才」符從 1.40 往下貼到 0.63。
+// 視線落在門上的高度高於這條線是在看貓眼，低於這條線是在看符紙。
+const DOOR_SPLIT_Y = 1.47;
+
+/** 正在看的東西。門分成兩處：上面的貓眼（door）、下面的符紙（paper）。 */
 export function target(pose, flags, gaze) {
   if (!flags.lit) return "";
   // 離牆 2.5 公尺內、看著那面牆，才算在看那面牆上的東西
   if (gaze.north && pose.z < -(HZ - 2.5)) {
     // 電燈開關在門的右手邊，要走近、站在開關前面才按得到；其他位置看的是門
     if (pose.z < -HZ + 1.5 && pose.x > SWITCH.x - 0.3 && pose.x < SWITCH.x + 0.5) return "switch";
-    return "door";
+    const dist = Math.max(0.3, pose.z + HZ);                // 到門（北牆）的距離
+    const y = EYE + Math.tan(pose.pitch || 0) * dist;       // 視線落在門上的高度
+    return y < DOOR_SPLIT_Y ? "paper" : "door";
   }
   // 南牆由東往西：床頭櫃 → 書桌 → 窗戶
   if (gaze.south && pose.z > HZ - 2.5) {
@@ -484,11 +493,12 @@ export function line(flags, mood, spot, focusing, source) {
     return mood.grip > 0 ? "握住。" : "照那行字，握緊約一秒。";
   }
   if (spot === "switch") return mood.switchTries ? "按了好幾下，燈還是沒亮。整間房子好像都斷電了。" : "門邊的電燈開關。";
-  if (spot === "door") {
-    if (!flags.stuck) return "門上貼著「才」。貓眼正中間有個紅點。";
-    if (!flags.seen) return "綠符貼上了。貓眼還沒看清楚。";
-    if (!flags.door) return mood.push > 0 ? "門在動。" : "看著門，握緊，把它推開。";
-    return "門開了一條縫。往前走。";
+  if (spot === "door" || spot === "paper") {
+    if (flags.door) return "門開了一條縫。往前走。";
+    if (flags.stuck && flags.seen) return mood.push > 0 ? "門在動。" : "看著門，握緊，把它推開。";
+    if (spot === "door") return flags.seen ? "門上的貓眼。外面的走廊黑漆漆的。" : "門上的貓眼，正中間有個小紅點。";
+    if (flags.stuck) return "綠色的「开」整張蓋住了「才」。貓眼還沒看清楚。";
+    return flags.charm ? "門上的黃符寫著「才」。口袋裡那張綠符，形狀跟它一模一樣。" : "門上貼著一張黃符，寫著「才」。門從外面卡住了。";
   }
   if (spot === "window") return flags.photo ? "黑布底下的全家福已經在口袋裡。" : "黑布下緣翹起來。可以掀開。";
   if (spot === "stand") {
@@ -504,6 +514,7 @@ export function line(flags, mood, spot, focusing, source) {
 export function actLabel(flags, spot) {
   if (!flags.lit || !spot) return "";
   if (spot === "door") return "看貓眼";
+  if (spot === "paper") return flags.charm && !flags.stuck ? "貼上綠色符紙" : "看符紙";
   if (spot === "switch") return "按開關";
   if (spot === "window") return "掀開黑布";
   if (spot === "stand" && !flags.charm) return flags.drawer ? "查看抽屜" : "轉開抽屜";
@@ -516,6 +527,7 @@ export function senseNeed(flags, sheetKind, targetSpot, peekReady = false) {
   const onDial = sheetKind === "stand" || sheetKind === "drawer";
   return {
     eeg: !flags.read || (sheetKind === "door" && !peekReady),
-    emg: (flags.read && !flags.lit) || (onDial && !flags.drawer && !flags.charm) || (flags.stuck && flags.seen && !flags.door && targetSpot === "door"),
+    emg: (flags.read && !flags.lit) || (onDial && !flags.drawer && !flags.charm)
+      || (flags.stuck && flags.seen && !flags.door && (targetSpot === "door" || targetSpot === "paper")),
   };
 }

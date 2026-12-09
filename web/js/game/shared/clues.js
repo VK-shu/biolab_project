@@ -94,7 +94,8 @@ export const BOOKS = [
       ["2026 年 6 月 4 日", "她問我最近到底在忙些什麼。\n我沒有告訴她。畢竟連我自己都不知道，這麼做究竟有沒有意義。\n再試最後一次吧。"],
       ["2026 年 6 月 5 日", "竟然是真的。\n我反覆確認了好幾次，絕對沒有看錯。\n原來，真的可以……\n已經很久沒有這麼高興了。"],
     ],
-    end: "日記到此戛然而止，後面的頁面全部空白。",
+    // 不是寫在日記上的字：主角翻到這裡時心裡的話，畫面上放在日記頁外面
+    thought: "日記到此戛然而止，後面的頁面全部空白……",
   },
 ];
 
@@ -126,6 +127,8 @@ export const FATHER_NOTE = [
   "如果有一天，我們連自己的家都認不出來了……",
   "至少還能記得原本的模樣。",
 ];
+// 便條最後一句底下，另外用紅筆寫的字
+export const FATHER_NOTE_RED = "燒吧！燒吧！";
 // 客廳小茶几底下的媽媽日記
 export const MOTHER_DIARY = [
   "2026 年 6 月 15 日",
@@ -151,7 +154,17 @@ export const PAINTING_SVG = `<svg viewBox="0 0 416 112" xmlns="http://www.w3.org
   </g>
 </svg>`;
 
+// 開局就在背包裡的那張家規（開場第四頁的三條）
+export const HOUSE_RULES = PROLOGUE.find((page) => page.rules).rules;
+
 export const CLUES = [
+  {
+    id: "house_rules",
+    level: "開場 · 回家那晚",
+    title: "新家規",
+    summary: "被爸媽硬塞進書包的家規。",
+    text: HOUSE_RULES.map((r, i) => `${i + 1}. ${r}`).join("\n\n"),
+  },
   {
     id: "peephole_p1",
     level: "第一關 · 臥室",
@@ -161,6 +174,7 @@ export const CLUES = [
     image: "/assets/clues/l1_peephole.png",
     audio: "/assets/audio/l1_peephole.mp3?v=2",
     auto: "door",
+    carry: false,
   },
   {
     id: "family_photo",
@@ -175,7 +189,7 @@ export const CLUES = [
     level: "第一關 · 臥室",
     title: "Python 手冊",
     summary: "書桌上的舊手冊，折角處寫著 password[3:6]。",
-    text: "爸媽逼我讀的 Python 入門手冊。內頁折了一角，有人用紅筆在切片那一頁寫了批註。",
+    text: "爸媽逼我讀的 Python 入門手冊。內頁折了一角，折在講切片的那一頁。",
   },
   {
     id: "homework",
@@ -193,7 +207,7 @@ export const CLUES = [
       book_taboo: "一種閉眼再睜就會靠近的黑影，以及躲過它的方法。",
       father_diary: "2026 年 6 月 1 日到 6 月 5 日，之後全是空白。",
     }[b.id],
-    text: [b.look, ...(b.lines || []), b.underline, b.scribble && `（紅筆）${b.scribble}`, ...(b.entries || []).map(([d, t]) => `${d}\n${t}`), b.end].filter(Boolean).join("\n\n"),
+    text: [b.look, ...(b.lines || []), b.underline, b.scribble && `（紅筆）${b.scribble}`, ...(b.entries || []).map(([d, t]) => `${d}\n${t}`), b.thought && `「${b.thought}」`].filter(Boolean).join("\n\n"),
   })),
   {
     id: "pencil",
@@ -217,21 +231,22 @@ export const CLUES = [
     title: "爸爸的電子日記（劇情 p2）",
     summary: "中控螢幕 20260605 資料夾裡唯一的一篇，6/5 深夜。",
     text: [EDIARY.date, ...EDIARY.lines].join("\n\n"),
+    carry: false,
   },
   {
     id: "photo_shard_1",
     level: "第二關 · 走廊",
     title: "全家福碎片（一）· 爸爸和我",
-    summary: "螢幕下方破洞裡摸到的碎片：爸爸和五歲的我，臉沒有被塗掉。",
-    text: "從走廊牆上的破洞裡摸出來的一角照片，邊緣是撕開的。\n\n照片裡爸爸抱著五歲左右的我，兩個人都在笑，爸爸的臉沒有被塗掉。跟黑布底下那張全家福明明是同一個場景，這一角卻正常得讓人鬆了一口氣。",
+    summary: "螢幕下方牆縫裡摸到的碎片：爸爸和五歲的我，臉沒有被塗掉。",
+    text: "從走廊牆上的裂縫裡摸出來的一角照片，邊緣是撕開的。\n\n照片裡爸爸抱著五歲左右的我，兩個人都在笑，爸爸的臉沒有被塗掉。跟黑布底下那張全家福明明是同一個場景，這一角卻正常得讓人鬆了一口氣。",
     image: "/assets/clues/l2_shard_dad.png",
   },
   {
     id: "coins",
     level: "第二關 · 走廊",
     title: "兩枚十元硬幣",
-    summary: "螢幕下方破洞裡摸到的，不知道誰掉在裡面。",
-    text: "兩枚有點舊的十元硬幣，摸起來冰冰的。不知道誰掉在牆壁的洞裡。",
+    summary: "螢幕下方牆縫裡摸到的，不知道誰掉在裡面。",
+    text: "兩枚有點舊的十元硬幣，摸起來冰冰的。不知道誰掉進牆縫裡。",
   },
   {
     id: "incense",
@@ -260,16 +275,17 @@ export const CLUES = [
     id: "photo_whole",
     level: "第三關 · 客廳",
     title: "拼好的正常全家福",
-    summary: "三片碎片拼起來、在香爐上烤過之後，背面浮出來的字。",
-    text: "三片碎片拼起來，就是原本掛在客廳牆上的那張全家福：爸爸、媽媽、五歲的我，沙發右側空著，沒有第四個人。\n\n在香爐上烤過之後，背面浮出兩行淡褐色的字：\n\n「如果有反轉」\n「母字現」",
+    summary: "三片碎片拼起來、在香爐上烤過的全家福。背面好像浮出了什麼。",
+    text: "三片碎片拼起來，就是原本掛在客廳牆上的那張全家福：爸爸、媽媽、五歲的我，沙發右側空著，沒有第四個人。\n\n在香爐上烤過之後，背面好像浮出了什麼。",
     image: "/assets/clues/l3_photo_whole.png",
+    back: ["如果有反轉", "母字現"],   // 翻到背面才看得到的兩行淡褐色的字
   },
   {
     id: "father_note",
     level: "第三關 · 客廳",
     title: "爸爸的便條",
     summary: "神明桌抽屜裡摺起來的便條，說明全家福為什麼被分成三片。",
-    text: FATHER_NOTE.join("\n\n"),
+    text: [...FATHER_NOTE, `（紅筆）${FATHER_NOTE_RED}`].join("\n\n"),
   },
   {
     id: "mother_diary",
@@ -285,11 +301,12 @@ export const CLUES = [
     summary: "玄關西牆的畫，只有幾道橫線和豎線。說明牌只寫了標題，底下掛著一個空相框。",
     text: "畫面上只有幾道橫線和豎線，一樣粗，排得整整齊齊，看不出畫的是什麼。\n\n畫框下方的說明牌上只寫了標題：年在一起。\n\n再下面掛著一個空的相框，裡面沒有照片，只有印在襯紙上的三個字：全家福。",
     svg: PAINTING_SVG,
+    carry: false,
   },
 ];
 
 // 書桌上的 Python 手冊內容：教幾條基本語法，最後一條是密碼切片的提示。
-// code：要顯示的程式碼；out：執行結果；note：說明；hint：紅筆批註（提示）。
+// code：要顯示的程式碼；out：執行結果；note：說明。
 export const PYTHON_MANUAL = [
   { title: "1. 印出文字", code: 'print("hi")', out: "hi", note: "print() 會把括號裡的東西顯示出來。" },
   { title: "2. 變數", code: "a = 5\na + 2", out: "7", note: "用 = 把值存進名字裡，之後可以拿來算。" },
@@ -301,9 +318,11 @@ export const PYTHON_MANUAL = [
     code: 'password = "12345678"\npassword[3:6]',
     out: '"456"',
     note: "從第 3 位開始，到第 5 位為止，共 3 個字。切片就是從一長串裡剪下一小段。",
-    hint: "（紅筆）密碼也是從一長串數字裡「切」出來的？冒號兩邊的數字要從哪來——鬧鐘上也有一個冒號。",
   },
 ];
+
+/** 會放進背包的線索（貓眼看到的景象、螢幕裡的日記、牆上的畫不算）。 */
+export const BAG_CLUES = CLUES.filter((c) => c.carry !== false);
 
 export function clueOf(id) {
   return CLUES.find((c) => c.id === id) || null;

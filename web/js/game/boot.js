@@ -79,31 +79,46 @@ function showMenu() {
   panel.append(start, cont, cal, lab);
   panel.append(el("p", "menu-note", save
     ? `上次玩到${save.roomId === "ending" ? "結局" : roomTitle(save.roomId)}${savedLabel(save.savedAt)}`
-    : "臥室 → 走廊 → 客廳 → 玄關。沒接生醫訊號時用鍵盤模擬：F 專注、R 放鬆、空白 握拳、B 眨眼。"));
+    : "臥室 → 走廊 → 客廳 → 玄關。按鈕用鍵盤：C、D 選，Q 按下；E 背包、Esc 設定。沒接生醫訊號時用鍵盤模擬：F 專注、R 放鬆、空白 握拳、B 眨眼。"));
   root.append(title, panel);
   app.replaceChildren(root);
-  start.addEventListener("click", () => {
-    if (save && !confirm("開始新的一局會蓋過目前的存檔。")) return;
+  const begin = () => {
     clearSave();
     const player = save?.player || "p01";
     const fresh = writeSave({ ...FRESH, player });
     showPrologue(() => enterRoom(fresh));
+  };
+  // 已經有存檔時先問一聲。用畫面裡的確認框，不用瀏覽器的 confirm（鍵盤 C、D、Q 才按得到）
+  start.addEventListener("click", () => {
+    if (!save) { begin(); return; }
+    const box = el("div", "kb-modal");
+    const yes = el("button", "btn primary", "開始新的一局");
+    yes.type = "button";
+    const no = el("button", "btn", "取消");
+    no.type = "button";
+    const row = el("div", "actions");
+    row.append(yes, no);
+    box.append(el("p", null, "開始新的一局會蓋過目前的存檔。"), row);
+    root.append(box);
+    yes.addEventListener("click", () => { box.remove(); begin(); });
+    no.addEventListener("click", () => box.remove());
   });
   cont.addEventListener("click", () => enterRoom(loadSave()));
   const named = info?.profile && !String(info.profile).startsWith("_") ? info.profile : "p01";
   cal.addEventListener("click", () => showCalibrate(save?.player || named));
 }
 
-// 開場的背景故事：一頁一頁顯示，段落依序浮現。點一下（或空白鍵、Enter、→）：還在浮現就全部顯示，
+// 開場的背景故事：一頁一頁顯示，段落依序浮現。按 Q（或點一下、空白鍵、Enter、→）：還在浮現就全部顯示，
 // 已經顯示完就換下一頁；右上角可以跳過。最後一頁的「驚醒」之後淡出，接著醒在全黑的臥室。
 function showPrologue(done) {
   room?.stop();
   room = null;
   const root = el("section", "prologue");
+  root.dataset.kb = "off";   // 開場故事自己處理按鍵：Q（或空白鍵）繼續、Esc 跳過
   const skip = el("button", "btn ghost prologue-skip", "跳過");
   skip.type = "button";
   const stage = el("div", "prologue-page");
-  const hint = el("p", "prologue-hint", "點一下或按空白鍵繼續");
+  const hint = el("p", "prologue-hint", "按 Q 繼續　Esc 跳過");
   root.append(stage, skip, hint);
   app.replaceChildren(root);
   let page = -1;
@@ -169,7 +184,7 @@ function showPrologue(done) {
   }
   function onKey(e) {
     if (e.key === "Escape") { e.preventDefault(); finish(); return; }
-    if (e.key === " " || e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); next(); }
+    if (e.key === "q" || e.key === "Q" || e.key === " " || e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); next(); }
   }
   root.addEventListener("click", (e) => { if (e.target !== skip) next(); });
   skip.addEventListener("click", finish);
@@ -435,13 +450,12 @@ function jumpTo(id) {
   const clues = [];
   if (order >= 1) {
     Object.assign(flags, { read: true, lit: true, seen: true, photo: true, charm: true, stuck: true, door: true });
-    clues.push("peephole_p1", "family_photo", "python_manual", "green_charm", "pencil");
+    clues.push("family_photo", "python_manual", "green_charm", "pencil");
   }
   if (order >= 2) {
     flags.lid = true;
     flags.beat = true;
     flags.diary = true;
-    clues.push("father_ediary");
   }
   if (order >= 3) Object.assign(flags, { shade: true, hid: true });
   const params = new URLSearchParams(location.search);
@@ -455,10 +469,7 @@ function jumpTo(id) {
     flags.lid = true;
     flags.beat = true;
   }
-  if (id === "corridor" && params.has("diary")) {
-    flags.diary = true;
-    clues.push("father_ediary");
-  }
+  if (id === "corridor" && params.has("diary")) flags.diary = true;
   const pose = { ...LEVELS[id].meta.arrive };
   const at = (params.get("at") || "").split(",").map(Number);
   if (at.length === 4 && at.every(Number.isFinite)) [pose.x, pose.z, pose.yaw, pose.pitch] = at;

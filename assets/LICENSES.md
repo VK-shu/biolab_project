@@ -5,6 +5,7 @@
 | 檔名 | 來源（網址或 AI 工具與版本） | 日期 | 授權或使用條款 | 提示詞 / 備註 |
 |---|---|---|---|---|
 | images/rhythm_bg.png | 組員提供（來源待補） | 2026-12-02 | 待補 | 走廊節奏遊戲的背景：音樂盒裡的木偶，下方留黑放節奏條 |
+| images/jumpscare.png | 從 images/rhythm_bg.png 裁出木偶的頭，頭頂與四周淡成黑色（Python Pillow） | 2026-12-09 | 同 rhythm_bg.png | 走廊螢幕點錯資料夾時撲上來的鬼臉，跟節奏遊戲的木偶同一張臉 |
 | clues/l1_peephole.png | 組內提供，原檔 Clue/l1_peephole.png.png | 2026-12-02 | 供本遊戲使用 | 貓眼看出去的畫面（更新版） |
 | clues/l2_shard_dad.png | 組內提供，原檔 Clue/03_fragment_father_and_yuan.png（未修改） | 2026-12-02 | 供本遊戲使用 | 第二關走廊破洞摸到的全家福碎片：爸爸和五歲的我，臉沒有被塗掉 |
 | clues/l1_photo.png | 組內提供，原檔 Clue/02_abnormal_family.png（未修改） | 2026-12-02 | 供本遊戲使用 | 黑布後的全家福，父母臉被塗黑 |

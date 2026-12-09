@@ -9,9 +9,13 @@ import * as desktop from "./levels/02_rhythm/desktop.js";
 import * as chase from "./levels/03_chase/index.js";
 import * as gate from "./levels/04_gate/index.js";
 import { bindSignals, readSense } from "./shared/sense.js";
-import { BOOKS, CLUES, FATHER_NOTE, HOMEWORK, MOTHER_DIARY, P1_STORY, PYTHON_MANUAL, clueOf, renderClueMedia } from "./shared/clues.js";
+import {
+  BAG_CLUES, BOOKS, CLUES, FATHER_NOTE, FATHER_NOTE_RED, HOMEWORK, HOUSE_RULES, MOTHER_DIARY, P1_STORY, PYTHON_MANUAL, SHARD_IDS,
+  clueOf, hasAllShards, renderClueMedia,
+} from "./shared/clues.js";
 import { getVolume, setVolume, track } from "./shared/volume.js";
 import { decorate } from "./shared/decor.js";
+import { refreshKeys } from "./shared/keynav.js";
 import {
   EYE, HALF, M, SPEED, WALL, aim, axis, clamp, hits, look,
 } from "./shared/space.js";
@@ -22,6 +26,12 @@ export function roomTitle(id) {
 
 // 開門錄音放在房間外面。走進走廊時房間會拆掉，錄音要繼續播到「爸爸」結束。
 let doorClip = null;
+
+// 一打開就自動收進背包的紙類（家規、作業紙、Python 手冊、爸爸的便條）。
+// 其他東西要玩家自己按「收進背包」；不是實物的（貓眼的景象、螢幕裡的日記、牆上的畫）不會進背包。
+const AUTO_BAG = new Set(["house_rules", "homework", "python_manual", "father_note"]);
+// 湊到香爐上方時，紙類會差點燒起來
+const PAPERS = new Set(["house_rules", "homework", "python_manual", "father_note", "mother_diary", "book_revival", "book_taboo", "father_diary"]);
 
 export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const roomId = normalize(save.roomId);
@@ -56,6 +66,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   };
   const clues = new Set(Array.isArray(save.clues) ? save.clues : []);
   if (clues.delete("photo_shard_dad")) clues.add("photo_shard_1");
+  // 背包只放拿得走的東西：貓眼看到的景象、螢幕裡的電子日記、牆上的畫不放（舊存檔裡有的也拿掉）。
+  // 那張家規是爸媽硬塞進書包的，開局就在。
+  for (const c of CLUES) if (c.carry === false) clues.delete(c.id);
+  clues.add("house_rules");
   // 壞結局輪迴回到臥室時背包會保留線索：已經在背包裡的東西，房間裡對應的地方也要是「拿過了」，
   // 不然會出現背包裡有綠符、抽屜卻又鎖著，或全家福在口袋裡、黑布還蓋著的情況
   if (clues.has("green_charm")) { flags.drawer = true; flags.charm = true; }
@@ -66,8 +80,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     activeMedia?.stop?.();
     activeMedia = null;
   }
+  // 收進背包。回傳 true 表示這次才放進去（本來沒有）。
   function collectClue(id) {
-    if (!clueOf(id) || clues.has(id)) return false;
+    const clue = clueOf(id);
+    if (!clue || clue.carry === false || clues.has(id)) return false;
     clues.add(id);
     snapshot();
     return true;
@@ -133,12 +149,21 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   const gear = document.createElement("button");
   gear.type = "button";
   gear.className = "btn";
-  gear.textContent = "設定";
-  hud.append(title, clock, pocket, gear);
+  gear.innerHTML = "設定<kbd>Esc</kbd>";   // 按鍵標在按鈕上：設定 Esc、背包 E
+  // 背包獨立在設定旁邊：布背包的圖示加上目前收了幾樣線索，收到新東西時亮一下
+  const bagBtn = document.createElement("button");
+  bagBtn.type = "button";
+  bagBtn.className = "btn hud-bag";
+  bagBtn.setAttribute("aria-label", "背包");
+  bagBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V5.5a3 3 0 0 1 6 0V7"/><path d="M5.5 9.5A2.5 2.5 0 0 1 8 7h8a2.5 2.5 0 0 1 2.5 2.5V19a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2Z"/><path d="M8.5 13.5h7v4h-7z"/></svg><span>背包</span><kbd>E</kbd><b class="bag-count" hidden></b>`;
+  const bagCount = bagBtn.querySelector(".bag-count");
+  const hudRight = document.createElement("div");
+  hudRight.className = "hud-right";
+  hudRight.append(bagBtn, gear);
+  hud.append(title, clock, pocket, hudRight);
   const panel = document.createElement("div");
   panel.className = "settings-panel";
   panel.hidden = true;
-  const bagBtn = button("背包");
   const saveBtn = button("存檔");
   const resumeBtn = button("繼續");
   const leaveBtn = button("離開");
@@ -157,10 +182,23 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     volNum.textContent = volSlider.value;
     nudgeBgm();
   });
-  volRow.append(volSlider, volNum);
+  // 音量也要能用鍵盤調：滑桿兩邊各一顆「－」「＋」，用 C、D 選到再按 Q，一次 10
+  const volStep = (d) => {
+    volSlider.value = String(Math.max(0, Math.min(100, Number(volSlider.value) + d)));
+    volSlider.dispatchEvent(new Event("input"));
+  };
+  const volDown = button("－");
+  const volUp = button("＋");
+  volDown.classList.add("vol-step");
+  volUp.classList.add("vol-step");
+  volDown.setAttribute("aria-label", "音量小一點");
+  volUp.setAttribute("aria-label", "音量大一點");
+  volDown.addEventListener("click", () => volStep(-10));
+  volUp.addEventListener("click", () => volStep(10));
+  volRow.append(volDown, volSlider, volUp, volNum);
   const panelNote = document.createElement("p");
   panelNote.className = "settings-note";
-  panel.append(volRow, bagBtn, saveBtn, resumeBtn, leaveBtn, panelNote);
+  panel.append(volRow, saveBtn, resumeBtn, leaveBtn, panelNote);
   const eegMeter = meter("腦波");
   const emgMeter = meter("握力");
   const sig = document.createElement("aside");
@@ -285,7 +323,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     open: 0,          // 玄關：開門已經累積幾秒
     loud: false,      // 玄關：轉鎖時正在用力過頭
   };
-  const DIAL_CONFIRM_S = 5.0;
+  const DIAL_CONFIRM_S = 1.5;   // 連續握拳多久算確認（12/09 從 5 秒改成 1.5 秒）
   const sigState = { emg: false, p: null };
   const dropSig = bindSignals(source, sigState);
   let blinkFlashTimer = null;
@@ -316,8 +354,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }));
   }
 
-  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, gateEntry: "", gateShake: false, gateOutside: "", gateHint: "" };
-  // 三位數密碼鎖（第一關床頭櫃抽屜、第二關走廊螢幕蓋子）共用：眨眼切位、短握 +1、連握 5 秒確認。
+  const ui = { digits: [0, 0, 0], activeDigit: 0, flip: false, backOf: "", gateEntry: "", gateShake: false, gateOutside: "", gateHint: "", gateAsk: false };
+  // 三位數密碼鎖（第一關床頭櫃抽屜、第二關走廊螢幕蓋子）共用：眨眼切位、短握 +1、連握 1.5 秒確認。
   function dialOpen() {
     if (sheetKind === "stand" || sheetKind === "drawer") return !flags.drawer && !flags.charm;
     if (sheetKind === "lid") return !flags.lid;
@@ -343,6 +381,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   let rhythmSession = null;
   let desktopSession = null;
   let overlayBusy = false;
+  let bagShown = -1;   // 背包按鈕上目前顯示的數字（-1：剛進房間還沒畫過）
+  let bagUse = "";      // 背包怎麼打開的："burner" 是從香爐那邊（點東西就是湊上去烤），其他都是 ""
   // 玄關收尾：門全開之後不直接切結局，先讓鏡頭自己慢慢往門外推、畫面一路泛白
   let outro = null;
 
@@ -456,7 +496,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       } else if (!flags.lit) {
         mood.grip = gripping ? mood.grip + dt : 0;
         if (mood.grip >= 1) { flags.lit = true; changed = true; chime(); }
-      } else if (flags.stuck && flags.seen && target === "door" && gripping) {
+      } else if (flags.stuck && flags.seen && (target === "door" || target === "paper") && gripping) {
         mood.push = clamp(mood.push + dt / 1.25, 0, 1);
         if (mood.push >= 1 && !flags.door) { flags.door = true; changed = true; }
       } else if (!gripping) {
@@ -487,7 +527,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         if (!mood.dialLocked) {
           mood.dialHold += dt;
           mood.dial = Math.min(1, mood.dialHold / DIAL_CONFIRM_S);
-          updateDialStatus(`用力中：${mood.dialHold.toFixed(1)} / ${DIAL_CONFIRM_S.toFixed(0)} 秒（放開＝數字 +1，滿 5 秒＝確認解鎖）`);
+          updateDialStatus(`用力中：${mood.dialHold.toFixed(1)} / ${DIAL_CONFIRM_S} 秒（放開＝數字 +1，握滿 ${DIAL_CONFIRM_S} 秒＝確認解鎖）`);
           if (mood.dialHold >= DIAL_CONFIRM_S) {
             mood.dialLocked = true;
             mood.dialHold = 0;
@@ -504,7 +544,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         mood.dialHold = 0;
         mood.dial = 0;
         mood.dialLocked = false;
-        updateDialStatus(`目前位置：第 ${ui.activeDigit + 1} 位（眨眼切位 · 短握 +1 · 連握 5 秒解鎖）`);
+        updateDialStatus(`目前位置：第 ${ui.activeDigit + 1} 位（眨眼切位 · 短握 +1 · 連握 ${DIAL_CONFIRM_S} 秒解鎖）`);
       }
     } else {
       mood.dial = 0;
@@ -570,7 +610,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         east: gaze.east && pose.x > edge.maxX - 0.4,
         ...level.atExit?.(pose, flags),   // 關卡自己定的出口（走廊盡頭的轉角）
       };
-      const exit = spec.exits.find((item) => atExit[item.dir]);
+      const exit = spec.exits.find((item) => atExit[item.dir] && !item.door);   // 有 door 的出口要按「開門」
       if (exit) {
         const allowed = level.canExit ? level.canExit(flags, exit.dir) : true;
         if (allowed) {
@@ -616,6 +656,18 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (clues.has("pencil")) heldItems.push("鉛筆");
     // 只在臥室、走廊顯示（客廳之後東西都在背包裡，手上的香另外畫出來；這裡的「全家福」是臥室那張偽全家福，容易跟碎片搞混）
     pocket.textContent = roomId === "bedroom" || roomId === "corridor" ? heldItems.join(" · ") : "";
+    // 背包按鈕上的數字；收到新東西時按鈕亮一下（剛進房間那一次不算）
+    const owned = BAG_CLUES.reduce((n, c) => n + (clues.has(c.id) ? 1 : 0), 0);
+    if (owned !== bagShown) {
+      if (bagShown >= 0 && owned > bagShown) {
+        bagBtn.classList.remove("new");
+        void bagBtn.offsetWidth;
+        bagBtn.classList.add("new");
+      }
+      bagShown = owned;
+      bagCount.textContent = String(owned);
+      bagCount.hidden = !owned;
+    }
     const mark = view.querySelector(".door-mark.green");
     if (mark) mark.classList.toggle("on", flags.stuck);
     const northDoor = view.querySelector(".door.north");
@@ -638,7 +690,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       if (target === "panel" && !flags.lid) actLabel = "查看螢幕的蓋子";
       else if (target === "panel" && !flags.beat) actLabel = "觸碰螢幕";
       else if (target === "panel") actLabel = "使用螢幕";
-      else if (target === "hole") actLabel = "伸手進洞裡摸";
+      else if (target === "hole") actLabel = "伸手進裂縫裡摸";
       else if (target === "wall" && clues.has("pencil")) actLabel = "用鉛筆在牆上畫";
     } else if (roomId === "parlor") {
       actLabel = mood.baking ? "" : chase.actLabel(flags, target, { has: (id) => clues.has(id) });
@@ -865,6 +917,21 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       shake: ui.gateShake,
       outside: ui.gateOutside,
       hint: ui.gateHint,
+      ask: ui.gateAsk,
+      // 全家福湊齊了還輸入密碼 A：問完「你只要自己出去嗎？」，選「就這樣出去」才亮綠燈 A（普通好結局）
+      onGo() {
+        ui.gateAsk = false;
+        flags.green = "A";
+        snapshot();
+        tone(1760, 0.05, "square", 0.035);
+        setTimeout(() => chime(), 130);
+        openLock();
+      },
+      onStay() {
+        ui.gateAsk = false;
+        tone(300, 0.05, "triangle", 0.02);
+        openLock();
+      },
       onDigit(ch) {
         ui.gateShake = false;
         if (ui.gateEntry.length >= gate.MAX_LEN) return;
@@ -882,6 +949,15 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         const tried = ui.gateEntry;
         const result = gate.submit(tried, flags, [...clues]);
         ui.gateEntry = "";
+        if (result.ok && result.green === "A" && hasAllShards([...clues])) {
+          ui.gateAsk = true;
+          ui.gateShake = false;
+          ui.gateOutside = "";
+          ui.gateHint = "";
+          tone(1320, 0.05, "square", 0.03);
+          openLock();
+          return;
+        }
         if (result.ok) {
           flags.green = result.green;
           ui.gateShake = false;
@@ -913,35 +989,42 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       onClose() {
         ui.gateOutside = "";
         ui.gateHint = "";
+        ui.gateAsk = false;
         closeSheet();
       },
     });
   }
 
-  function openBag() {
+  // 背包。use = "burner" 是從香爐那邊打開的：點一樣東西就是把它湊到香爐上方（不另外提示該拿哪一樣）。
+  function openBag(use = bagUse) {
     setMenu(false);
+    bagUse = use;
     sheetKind = "bag";
     sheet.hidden = false;
     announced = "";
-    const owned = CLUES.filter((c) => clues.has(c.id));
+    const owned = BAG_CLUES.filter((c) => clues.has(c.id));
     const list = document.createElement("div");
     list.className = "bag-list";
     if (!owned.length) {
-      list.append(note("背包裡還沒有線索。探索各房間的物品、照片與錄音，就會自動收入這裡。"));
+      list.append(note("背包是空的。"));
     } else {
       for (const c of owned) {
         const item = document.createElement("button");
         item.type = "button";
         item.className = "bag-item";
         item.innerHTML = `<small>${c.level}</small><b>${c.title}</b><span>${c.summary}</span>`;
-        item.addEventListener("click", () => openClueDetail(c.id, true));
+        item.addEventListener("click", () => {
+          if (use === "burner") { holdOverBurner(c.id); return; }
+          ui.backOf = "";
+          openClueDetail(c.id, true);
+        });
         list.append(item);
       }
     }
-    fillSheet(
-      [head(`背包（${owned.length} / ${CLUES.length}）`), list],
-      [press("關閉背包", closeSheet)],
-    );
+    const bits = [head(`背包（${owned.length} / ${BAG_CLUES.length}）`)];
+    if (use === "burner") bits.push(note("要拿哪一樣湊到香爐上方？"));
+    bits.push(list);
+    fillSheet(bits, [press(use === "burner" ? "不拿了" : "關閉背包", closeSheet)]);
   }
 
   function openClueDetail(id, fromBag = false, onBack = null, backLabel = "返回玄關") {
@@ -950,19 +1033,38 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (id === "python_manual") { renderManual(fromBag ? true : null); return; }
     if (id === "homework") { renderHomework(fromBag ? true : null); return; }
     if (BOOKS.some((b) => b.id === id)) { renderBook(id, fromBag ? true : null); return; }
-    collectClue(id);
+    // 紙條一打開就收進背包；其他東西要玩家自己按「收進背包」（撿到碎片、硬幣這類是當場就拿走了）
+    const justBagged = AUTO_BAG.has(id) && collectClue(id);
     sheetKind = "clue";
     sheet.hidden = false;
     announced = "";
     const bits = [head(clue.title), note(clue.level)];
-    const media = renderClueMedia(clue);
+    // 有背面的照片（拼好的全家福）：翻到背面就只看背面那兩行字
+    const showBack = !!clue.back && ui.backOf === id;
+    const media = showBack ? { el: photoBack(clue.back), stop() {} } : renderClueMedia(clue);
     bits.push(media.el);
-    if (id === "father_note") {
-      // 爸爸的便條：一張摺過的便條紙，上緣撕過，摺痕還在，字是匆匆寫的
+    if (showBack) {
+      // 背面只有字，說明文字不用再重複
+    } else if (id === "father_note") {
+      // 爸爸的便條：一張摺過的便條紙，上緣撕過，摺痕還在，字是匆匆寫的；最後一句底下另外用紅筆寫了兩句
       const paper = document.createElement("div");
       paper.className = "note-paper";
       paper.append(...FATHER_NOTE.map((t) => { const p = document.createElement("p"); p.textContent = t; return p; }));
+      const red = document.createElement("p");
+      red.className = "note-red";
+      red.textContent = FATHER_NOTE_RED;
+      paper.append(red);
       bits.push(paper);
+    } else if (id === "house_rules") {
+      // 爸媽硬塞進書包的家規：一張對折過的白紙，三條用原子筆寫的
+      const paper = document.createElement("div");
+      paper.className = "note-paper rules-paper";
+      const title = document.createElement("b");
+      title.textContent = "新家規";
+      const list = document.createElement("ol");
+      list.append(...HOUSE_RULES.map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+      paper.append(title, list);
+      bits.push(note("被爸媽硬塞進書包的家規。"), paper);
     } else if (id === "mother_diary") {
       // 媽媽的日記：一頁橫線日記紙，日期寫在右上角，字是手寫的
       const [date, ...lines] = MOTHER_DIARY;
@@ -978,15 +1080,38 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         bits.push(note(para));
       }
     }
+    if (justBagged) bits.push(note("已收進背包。"));
     const buttons = [];
+    if (clue.back) {
+      buttons.push(press(showBack ? "看正面" : "翻到背面", () => {
+        ui.backOf = showBack ? "" : id;
+        openClueDetail(id, fromBag, onBack, backLabel);
+      }));
+    }
+    // 媽媽的日記：撿起來看完，要不要帶走由玩家決定
+    if (id === "mother_diary" && !clues.has(id)) {
+      buttons.push(press("收進背包", () => {
+        collectClue(id);
+        built.diary?.classList.add("taken");
+        tone(700, 0.08, "triangle", 0.02);
+        openClueDetail(id, fromBag, onBack, backLabel);
+      }));
+    }
     if (fromBag && id === "incense") {
       buttons.push(press(flags.holding === "incense" ? "收起來" : "拿在手上", () => { toggleHold(); openClueDetail("incense", true); }));
     }
-    if (fromBag) buttons.push(press("返回背包", openBag));
+    if (fromBag) buttons.push(press("返回背包", () => openBag()));
     else if (onBack) buttons.push(press(backLabel, onBack));
-    buttons.push(press("關閉", closeSheet));
+    buttons.push(press(id === "mother_diary" && !fromBag && !clues.has(id) ? "放回去" : "關閉", closeSheet));
     fillSheet(bits, buttons);
     activeMedia = media;
+  }
+  // 照片背面：泛黃的相紙，烤出來的淡褐色字
+  function photoBack(lines) {
+    const card = document.createElement("div");
+    card.className = "photo-back";
+    card.append(...lines.map((t) => { const p = document.createElement("p"); p.textContent = `「${t}」`; return p; }));
+    return card;
   }
 
   function openPeephole() {
@@ -1000,6 +1125,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     sheet.hidden = false;
     announced = "";
     if (kind === "door") renderDoor();
+    else if (kind === "paper") renderPaper();
     else if (kind === "window" || kind === "photo") renderPhoto();
     else if (kind === "stand" || kind === "drawer") renderDrawer();
     else if (kind === "lid") renderLid();
@@ -1049,7 +1175,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       [press(clues.has("father_note") ? "再看一次便條" : "讀便條", read), press("放下", closeSheet)],
     );
   }
-  // 走廊螢幕的蓋子：三位數密碼鎖，和第一關抽屜同一套操作（眨眼切位、短握 +1、連握 5 秒確認）。密碼藏在頂燈的閃法裡。
+  // 走廊螢幕的蓋子：三位數密碼鎖，和第一關抽屜同一套操作（眨眼切位、短握 +1、連握 1.5 秒確認）。密碼藏在頂燈的閃法裡。
   function renderLid() {
     ui.digits = [0, 0, 0];
     ui.activeDigit = 0;
@@ -1069,13 +1195,13 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       });
       dial.append(key);
     });
-    const status = note(`目前位置：第 ${ui.activeDigit + 1} 位（眨眼切位 · 短握 +1 · 連握 5 秒解鎖）`);
+    const status = note(`目前位置：第 ${ui.activeDigit + 1} 位（眨眼切位 · 短握 +1 · 連握 ${DIAL_CONFIRM_S} 秒解鎖）`);
     status.className = "sheet-note dial-status";
     fillSheet(
       [
         head("螢幕的蓋子"),
         note("蓋子是塑膠的，邊緣用螺絲鎖死在牆上，正面掛著一個三位數的密碼鎖。頭頂的燈一直斷斷續續地閃。"),
-        note("眨眼（模擬 B）：切換密碼位置｜短握拳（模擬 空白）：數字 +1｜連續握拳 5 秒：確認解鎖。"),
+        note(`眨眼（模擬 B）：切換密碼位置｜短握拳（模擬 空白）：數字 +1｜連續握拳 ${DIAL_CONFIRM_S} 秒：確認解鎖。`),
         dial,
         status,
       ],
@@ -1102,8 +1228,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   function closeSheet() {
     stopMedia();
     sheetKind = "";
+    bagUse = "";
     sheet.hidden = true;
     sheet.replaceChildren();
+    refreshKeys();
     announced = "";
   }
   function fillSheet(nodes, buttons) {
@@ -1112,6 +1240,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     body.className = "sheet-body";
     body.append(...nodes);
     sheet.replaceChildren(body, actions(...buttons));
+    refreshKeys();   // 換了一組按鈕：C、D、Q 的選取跟著更新
   }
   function paperShot(src, alt) {
     const img = document.createElement("img");
@@ -1120,12 +1249,9 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     img.alt = alt;
     return img;
   }
+  // 貓眼：只看貓眼。貼符紙是另一個動作（往下看門上的符紙），不在這裡。
   function renderDoor() {
-    const papers = document.createElement("div");
-    papers.className = "paper-row";
-    papers.append(paperShot("/assets/clues/l1_paper_cai.png", "黃符，寫著才"));
-    if (flags.stuck) papers.append(paperShot("/assets/clues/l1_paper_kai.png", "綠符，寫著开"));
-    const bits = [head("房門"), papers, eyeBox()];
+    const bits = [head("貓眼"), eyeBox()];
     if (mood.peek) {
       // 劇情 p1：黑影拖過 → 很輕的孩童聲音慢慢浮現 → 主角的獨白。每次都要先專注通過才看得到。
       bits.push(note(P1_STORY.narration));
@@ -1144,14 +1270,22 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       bits.push(note("湊近貓眼。正中間有個小紅點。看著它，把注意力放上去。"));
     }
     const media = null;
-    const buttons = [];
-    if (flags.charm && !flags.stuck) buttons.push(press("把綠色符紙貼上", stickCharm));
-    else if (mood.peek && flags.stuck && !flags.seen) bits.push(note("綠符貼上了。貓眼還沒看清楚。"));
-    else if (mood.peek && flags.stuck) bits.push(note("符紙對上了。退回來，看著門，握緊把它推開。"));
-    else if (mood.peek) bits.push(note("門從外面卡住。黃符上只寫著「才」。"));
-    buttons.push(press("放下", closeSheet));
-    fillSheet(bits, buttons);
+    if (mood.peek && flags.stuck) bits.push(note("符紙已經貼好了。退回來，看著門，握緊把它推開。"));
+    else if (mood.peek) bits.push(note("門從外面卡住。門上的黃符只寫著「才」。"));
+    fillSheet(bits, [press("放下", closeSheet)]);
     activeMedia = media;
+  }
+  // 門上的符紙：只有「才」，或是綠色的「开」整張蓋在上面
+  function renderPaper() {
+    const papers = document.createElement("div");
+    papers.className = "paper-row";
+    papers.append(flags.stuck
+      ? paperShot("/assets/clues/l1_paper_kai.png", "綠符，寫著开，整張蓋住底下的才")
+      : paperShot("/assets/clues/l1_paper_cai.png", "黃符，寫著才"));
+    const text = flags.stuck
+      ? "綠色的「开」對準「才」貼上去，整張蓋住了。底下的黃符一點也看不到。"
+      : "黃符上只寫著一個「才」。門從外面卡住，怎麼拉都拉不開。";
+    fillSheet([head("門上的符紙"), papers, note(text)], [press("放下", closeSheet)]);
   }
   function renderPhoto() {
     const card = document.createElement("div");
@@ -1181,7 +1315,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         closeSheet();
       }));
     } else {
-      bits.push(note("已收入背包（可在「設定 → 背包」隨時查看）。"));
+      bits.push(note("已收入背包（右上角的「背包」可以隨時查看）。"));
     }
     buttons.push(press("放下", closeSheet));
     fillSheet(bits, buttons);
@@ -1233,12 +1367,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       });
       dial.append(key);
     });
-    const status = note(`目前位置：第 ${ui.activeDigit + 1} 位（眨眼切位 · 短握 +1 · 連握 5 秒解鎖）`);
+    const status = note(`目前位置：第 ${ui.activeDigit + 1} 位（眨眼切位 · 短握 +1 · 連握 ${DIAL_CONFIRM_S} 秒解鎖）`);
     status.className = "sheet-note dial-status";
     fillSheet(
       [
         head("床頭櫃密碼鎖"),
-        note("眨眼（模擬 B）：切換密碼位置｜短握拳（模擬 空白）：數字 +1｜連續握拳 5 秒：確認解鎖。"),
+        note(`眨眼（模擬 B）：切換密碼位置｜短握拳（模擬 空白）：數字 +1｜連續握拳 ${DIAL_CONFIRM_S} 秒：確認解鎖。`),
         dial,
         status,
       ],
@@ -1270,7 +1404,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   // 小學的家庭作業「我們這一家」：稚嫩的字、全家人的插畫，日期用紅筆圈起來（也是走廊蓋子密碼的提示）。
   // 從書桌開啟可返回書桌，從背包開啟可返回背包。
   function renderHomework(fromBag) {
-    collectClue("homework");
+    const justBagged = collectClue("homework");   // 紙條：一打開就收進背包
     sheetKind = fromBag === null ? "desk" : "clue";
     sheet.hidden = false;
     announced = "";
@@ -1300,10 +1434,10 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     end.textContent = HOMEWORK.ending;
     paper.append(end, homeworkDrawing());
     const buttons = [];
-    if (fromBag) buttons.push(press("返回背包", openBag));
+    if (fromBag) buttons.push(press("返回背包", () => openBag()));
     else buttons.push(press("返回書桌", () => openSheet("desk")));
     buttons.push(press("關閉", closeSheet));
-    fillSheet([head("家庭作業"), paper], buttons);
+    fillSheet([head("家庭作業"), paper, ...(justBagged ? [note("已收進背包。")] : [])], buttons);
   }
   // 作業紙下方的蠟筆畫：三個牽著手的人（爸爸、我、媽媽），旁邊一棟小房子。之後可以換成組員畫的圖。
   function homeworkDrawing() {
@@ -1328,7 +1462,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       </svg>`;
     return wrapEl;
   }
-  // 書櫃：塞滿了書，其中三本的書背特別舊，看得出常被拿出來。點書背就能讀。
+  // 書櫃：塞滿了書，其中三本的書背特別舊，看得出常被拿出來。點書背就能讀（不另外寫提示）。
   function renderShelf() {
     sheetKind = "shelf";
     const spines = document.createElement("div");
@@ -1343,7 +1477,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       spines.append(spine);
     }
     fillSheet(
-      [head("書櫃"), note("滿滿一櫃子的書，大多是爸爸的。其中三本的書背磨得特別舊，看得出最近常被拿出來翻。"), spines, note("點書背可以翻開來看。")],
+      [head("書櫃"), note("滿滿一櫃子的書，大多是爸爸的。其中三本的書背磨得特別舊，看得出最近常被拿出來翻。"), spines],
       [press("放下", closeSheet)],
     );
   }
@@ -1351,7 +1485,6 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   function renderBook(id, fromBag) {
     const book = BOOKS.find((b) => b.id === id);
     if (!book) return;
-    collectClue(id);
     sheetKind = fromBag === null ? "shelf" : "clue";
     sheet.hidden = false;
     announced = "";
@@ -1389,17 +1522,28 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       }
       page.append(entry);
     }
-    if (book.end) {
-      const p = document.createElement("p");
-      p.className = "book-end";
-      p.textContent = book.end;
-      page.append(p);
+    const bits = [head(`《${book.title}》`), note(book.look), page];
+    // 翻完日記時主角心裡的話：不是印在日記上的，放在頁面外面
+    if (book.thought) {
+      const t = note(`「${book.thought}」`);
+      t.classList.add("thought-line");
+      bits.push(t);
     }
     const buttons = [];
-    if (fromBag) buttons.push(press("返回背包", openBag));
+    // 書要不要帶走由玩家決定
+    if (!clues.has(id)) {
+      buttons.push(press("收進背包", () => {
+        collectClue(id);
+        tone(1100, 0.04, "triangle", 0.02);
+        renderBook(id, fromBag);
+      }));
+    } else if (fromBag === null) {
+      bits.push(note("已收進背包。"));
+    }
+    if (fromBag) buttons.push(press("返回背包", () => openBag()));
     else buttons.push(press("放回書櫃", () => openSheet("shelf")));
     buttons.push(press("關閉", closeSheet));
-    fillSheet([head(`《${book.title}》`), note(book.look), page], buttons);
+    fillSheet(bits, buttons);
   }
   function takePencil() {
     collectClue("pencil");
@@ -1408,7 +1552,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   }
   // Python 手冊：教幾條語法，折角那頁是密碼切片的提示。從書桌開啟可返回書桌，從背包開啟可返回背包。
   function renderManual(fromBag) {
-    collectClue("python_manual");
+    const justBagged = collectClue("python_manual");   // 一打開就收進背包
     sheetKind = fromBag === null ? "desk" : "clue";
     sheet.hidden = false;
     announced = "";
@@ -1427,16 +1571,11 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       const desc = document.createElement("p");
       desc.textContent = item.note;
       box.append(title, code, out, desc);
-      if (item.hint) {
-        const hint = document.createElement("p");
-        hint.className = "py-hint";
-        hint.textContent = item.hint;
-        box.append(hint);
-      }
       bits.push(box);
     }
+    if (justBagged) bits.push(note("已收進背包。"));
     const buttons = [];
-    if (fromBag) buttons.push(press("返回背包", openBag));
+    if (fromBag) buttons.push(press("返回背包", () => openBag()));
     else buttons.push(press("返回書桌", () => openSheet("desk")));
     buttons.push(press("關閉", closeSheet));
     fillSheet(bits, buttons);
@@ -1613,7 +1752,9 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     setTimeout(() => { if (running && !sheetKind && !overlayBusy) openClueDetail("photo_shard_2"); }, 1200);
     setTimeout(() => built.teapot?.classList.remove("lifted"), 1500);
   }
-  // 香爐：躲過黑影之前只有香灰；之後灰裡埋著碎片（三）；三片都在身上時，拼起來放到香爐上烤，背面浮出字
+  // 香爐：躲過黑影之前只有香灰；之後灰裡埋著碎片（三）。
+  // 拿到碎片（三）之後，香爐只說「灰還是熱的」，可以從背包拿任何一樣東西湊上去——
+  // 不提示要拿碎片、也不提示要拼起來；三片都在身上時拿其中一片湊上去，才會拼起來烤出背面的字。
   function touchBurner() {
     if (mood.baking) return;
     if (!flags.hid) { showToast(chase.TOUCH_TEXT.burnerEmpty); return; }
@@ -1625,7 +1766,19 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       setTimeout(() => { if (running && !sheetKind && !overlayBusy) openClueDetail("photo_shard_3"); }, 1100);
       return;
     }
-    if (["photo_shard_1", "photo_shard_2", "photo_shard_3"].every((id) => clues.has(id)) && !flags.baked) {
+    sheetKind = "burner";
+    sheet.hidden = false;
+    announced = "";
+    fillSheet(
+      [head("香爐"), note(chase.TOUCH_TEXT.burnerDone)],
+      [press("從背包拿東西出來", () => openBag("burner")), press("放下", closeSheet)],
+    );
+  }
+  // 從背包挑一樣東西湊到香爐上方
+  function holdOverBurner(id) {
+    closeSheet();
+    if (SHARD_IDS.includes(id) && !flags.baked) {
+      if (!hasAllShards([...clues])) { showToast(chase.TOUCH_TEXT.bakeOne, 4200); return; }
       mood.baking = true;
       showToast(chase.TOUCH_TEXT.bake, 3000);
       tone(180, 1.8, "sine", 0.02);
@@ -1636,11 +1789,15 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         collectClue("photo_whole");
         snapshot();
         chime();
+        ui.backOf = "";
         openClueDetail("photo_whole");
       }, 2600);
       return;
     }
-    showToast(chase.TOUCH_TEXT.burnerDone);
+    if (SHARD_IDS.includes(id) || id === "photo_whole") { showToast(chase.TOUCH_TEXT.bakeDone, 3600); return; }
+    if (id === "incense") { showToast(chase.TOUCH_TEXT.bakeIncense, 3600); return; }
+    if (id === "family_photo") { showToast(chase.TOUCH_TEXT.bakeFamily, 3600); return; }
+    showToast(PAPERS.has(id) ? chase.TOUCH_TEXT.bakePaper : chase.TOUCH_TEXT.bakeOther, 3600);
   }
   // 鏡子浮現雙胞胎的超音波照片：約 1 秒慢慢浮現、停 2 秒，然後一下子消失；繼續盯著，再 4 秒又會出現
   function revealMirror() {
@@ -1655,11 +1812,12 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     tone(2400, 0.015, "square", 0.02);
     setTimeout(() => tone(2100, 0.015, "square", 0.02), 110);
   }
+  // 把綠符貼上門：直接貼，畫面上「开」整張蓋住「才」
   function stickCharm() {
     flags.stuck = true;
     snapshot();
     chime();
-    renderDoor();
+    showToast("你把綠色的「开」對準「才」貼上去，整張蓋住了。", 3600);
   }
   function eyeBox() {
     const eye = document.createElement("div");
@@ -1715,6 +1873,19 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   function onKey(e) {
     if (e.type === "keydown") nudgeBgm();
     const k = e.key.toLowerCase();
+    // E：打開／關上背包（跟右上角的背包按鈕一樣）
+    if (k === "e" && e.type === "keydown" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      bagBtn.click();
+      return;
+    }
+    // 茶壺：沒有提示，準心對著茶壺連按兩下 Q 才打開（滑鼠點兩下也可以）
+    if (k === "q" && e.type === "keydown" && !e.repeat && roomId === "parlor" && lastTarget === "teapot"
+      && !clues.has("photo_shard_2") && !menuOpen && !sheetKind && !overlayBusy) {
+      const t = performance.now();
+      if (t - teapotTap < 450) { teapotTap = 0; openTeapot(); } else { teapotTap = t; tone(2500, 0.025, "triangle", 0.012); }
+      return;
+    }
     if (k === "p" && e.type === "keydown" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       quickPass();
@@ -1722,6 +1893,8 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     }
     if (k === "escape") {
       e.preventDefault();
+      // 只在按下時算一次（onKey 也收 keyup，不擋的話放開時又會再切一次：選單開了馬上關、關掉視窗又跳出選單）
+      if (e.type !== "keydown" || e.repeat) return;
       if (sheetKind) closeSheet();
       else if (!overlayBusy) setMenu(!menuOpen);
       return;
@@ -1760,6 +1933,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (source?.sim?.emg) source.clenchOff();
     if (open && document.pointerLockElement === view) document.exitPointerLock?.();
     panelNote.textContent = "";
+    refreshKeys();
   }
 
   // 各關循環背景音樂。節拍遊戲／怪物追擊進行時先停掉，結束再繼續。
@@ -1879,28 +2053,46 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
       if (spot === "candle" && flags.holding === "incense" && !flags.incenseLit) { lightIncense(); return; }
       if (spot === "drawer") { openSheet("altarDrawer"); return; }
       if (spot === "diary") {
-        built.diary?.classList.add("taken");
+        // 撿起來看；要「收進背包」才會從桌底下消失
         tone(700, 0.08, "triangle", 0.02);
         openClueDetail("mother_diary");
         return;
       }
       if (spot === "tv") { playTv(); return; }
+      if (spot === "back") { leaveBy("back"); return; }
       if (chase.TOUCH_TEXT[spot]) showToast(chase.TOUCH_TEXT[spot], 3600);
       return;
     }
     if (roomId === "altar") {
       const spot = gate.target(pose, aim(pose));
       if (spot === "painting") { openClueDetail("foyer_painting"); return; }
+      if (spot === "back") { leaveBy("south"); return; }
       if (!flags.green && spot === "lock") openLock();
       return;
     }
     openCurrent();
   });
 
+  // 按「開門」走出去（玄關回客廳、客廳回走廊）：門開的聲音，再換場景
+  function leaveBy(dir) {
+    const exit = spec.exits.find((item) => item.dir === dir);
+    if (!exit || leaving) return;
+    if (level.canExit && !level.canExit(flags, dir)) return;
+    leaving = true;
+    tone(140, 0.25, "sawtooth", 0.012);
+    const next = exit.at || (LEVELS[exit.to] || LEVELS.bedroom).meta.arrive;
+    onEnter(snapshot({ roomId: exit.to, ...next }));
+  }
+
   function openCurrent() {
     const spot = bedroom.target(pose, flags, aim(pose));
     if (spot === "switch") { flickSwitch(); return; }
     if (spot === "door") { openPeephole(); return; }
+    if (spot === "paper") {
+      if (flags.charm && !flags.stuck) stickCharm();
+      else openSheet("paper");
+      return;
+    }
     if (spot === "window") { ui.flip = false; openSheet("window"); return; }
     if (spot) openSheet(spot);
   }
@@ -1936,7 +2128,14 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   view.addEventListener("pointermove", onPointerMove);
   view.addEventListener("wheel", onWheel, { passive: false });
   gear.addEventListener("click", () => setMenu(!menuOpen));
-  bagBtn.addEventListener("click", openBag);
+  // 背包開著時再按一次就關掉；節奏遊戲、電腦桌面、離開房間的過場中不開
+  bagBtn.addEventListener("click", () => {
+    if (overlayBusy || leaving) return;
+    if (sheetKind === "bag") {
+      closeSheet();
+      if (menuOpen) setMenu(false);
+    } else openBag("");
+  });
   saveBtn.addEventListener("click", () => { snapshot(); panelNote.textContent = "已存檔"; });
   resumeBtn.addEventListener("click", () => setMenu(false));
   leaveBtn.addEventListener("click", () => { snapshot(); onLeave(); });

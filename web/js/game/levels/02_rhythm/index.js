@@ -57,7 +57,24 @@ const END_X = -13.6;   // 看完日記後，西邊盡頭那面牆的位置
 const TURN = { x1: -12.4, z1: 6.0 };   // 盡頭左手邊的轉角：x 從 END_X 到 x1，往南走 5 公尺到 z1 是客廳的門口
 const PAD = 0.38;      // 走路時離牆的距離（跟 room.js 的 WALL 一樣）
 const MIRROR_X = 12.6; // 看完日記後，東邊黑暗裡那面立鏡的位置
-const HOLE = { y: 0.9, w: 0.14, h: 0.12 };      // 螢幕正下方的破洞（離地高度、大小）
+const HOLE = { y: 0.78, w: 0.22, h: 0.36 };     // 螢幕正下方牆上的裂縫（底邊離地高度、寬、高）
+
+// 裂縫：一道上下細、中間裂開到塞得進一隻手的縫，邊緣的灰泥崩掉一圈，四周再爬出幾條細裂痕。
+// viewBox 100 × 164 對應 0.22 × 0.36 公尺。
+const CRACK_EDGE = "52,10 49,22 53,30 44,42 47,50 36,60 33,72 38,80 31,92 36,104 44,114 42,126 50,138 48,150 53,163 "
+  + "55,163 54,148 58,136 55,124 66,112 70,100 64,90 72,78 68,66 62,56 63,46 57,36 59,26 55,18 56,10";
+const CRACK_LINES = "M44 42L30 36L22 38L12 30M22 38L18 27M36 60L22 63L14 58L4 62M31 92L18 96L9 106M44 114L30 122L24 134"
+  + "M70 100L82 104L94 98M72 78L84 72L92 74L99 66M84 72L88 83M63 46L76 40L84 44M55 18L60 8L58 0";
+const CRACK_SVG = `<svg viewBox="0 0 100 164" preserveAspectRatio="none" aria-hidden="true">
+  <defs><radialGradient id="crack-in" cx="50%" cy="55%" r="60%"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#1a120b"/></radialGradient></defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${CRACK_LINES}" stroke="#cfc4ae" stroke-width="0.7" opacity="0.3" transform="translate(0.8 0.8)"/>
+    <path d="${CRACK_LINES}" stroke="#1c140e" stroke-width="1.2" opacity="0.85"/>
+  </g>
+  <polygon points="${CRACK_EDGE}" fill="none" stroke="#b9ad97" stroke-width="7" stroke-linejoin="miter" opacity="0.45"/>
+  <polygon points="${CRACK_EDGE}" fill="none" stroke="#2a2018" stroke-width="2.6" opacity="0.75"/>
+  <polygon points="${CRACK_EDGE}" fill="url(#crack-in)"/>
+</svg>`;
 
 export const meta = {
   id: "corridor",
@@ -92,8 +109,10 @@ export function build(world) {
   lid.style.transformOrigin = `0px ${-(lidLift + lidH) * M}px ${(lidZ - 0.015) * M}px`;
   lid.querySelector(".panel-lid.south").append(padlock("lid-lock"));
 
-  // 螢幕正下方牆上的破洞：邊緣參差的黑洞，周圍的漆剝落
-  world.append(face("wall-hole", HOLE.w * M, HOLE.h * M, `translate(-50%, -100%) translateY(${-HOLE.y * M}px) translateZ(${-HZ * M + 2}px)`));
+  // 螢幕正下方牆上的裂縫：一道參差的裂口，邊緣的灰泥崩掉，四周爬著細裂痕
+  const hole = face("wall-hole", HOLE.w * M, HOLE.h * M, `translate(-50%, -100%) translateY(${-HOLE.y * M}px) translateZ(${-HZ * M + 2}px)`);
+  hole.innerHTML = CRACK_SVG;
+  world.append(hole);
 
   // 看完日記後才出現（CSS 用 .west-open 控制）。
   // 西邊：盡頭的牆一路延伸成轉角裡的左牆；轉角的右牆、底端有門口的牆、地板與天花板；南牆這一段由 CSS 挖空。
@@ -179,7 +198,7 @@ export function lampOff(age, flags) {
 /**
  * 現在看的是什麼：
  *   panel  面向北牆、站在燈下附近，視線平視（螢幕）
- *   hole   同一個位置但往下看（螢幕正下方的破洞）
+ *   hole   同一個位置但往下看（螢幕正下方牆上的裂縫）
  *   mirror 看完日記後，面向東邊、站在鏡子前
  *   wall   燈光照得到的其他白牆（南北兩面，拿著鉛筆時可以畫）
  */
@@ -222,7 +241,7 @@ export function line(flags, mood, spot = "", hasPencil = false) {
   if (spot === "mirror") return "走廊盡頭的牆上掛著一面鏡子，卻照不出你的樣子。";
   if (!flags.diary && mood.bumpX > 0) return "再往前全是黑的。走了幾步，好像又回到原地。";
   if (mood.slam && (mood.age || 0) < 4) return "身後的房門「砰」地一聲，自己鎖上了。";
-  if (spot === "hole") return "螢幕正下方的牆上破了一個拳頭大的洞，裡面黑漆漆的。";
+  if (spot === "hole") return "螢幕正下方的牆裂開一道縫，最寬的地方塞得進一隻手，裡面黑漆漆的。";
   if (spot === "wall") return hasPencil ? "斑駁的白色油漆牆。口袋裡的鉛筆好像可以在上面畫點什麼。" : "斑駁的白色油漆牆。";
   if (spot === "passage") return "窄窄的走道盡頭是客廳的門口，暗紅的燭光一晃一晃的。";
   if (spot === "passage-back") return "前面是回走廊的轉角，身後是客廳的燭光。";
@@ -234,7 +253,7 @@ export function line(flags, mood, spot = "", hasPencil = false) {
     // 破洞已經摸過的話就不用再提
     return flags.holeTries
       ? "蓋子掀開了。底下的螢幕閃著微弱的雪花。"
-      : "蓋子掀開了。底下的螢幕閃著微弱的雪花。螢幕下方的牆上好像破了個洞。";
+      : "蓋子掀開了。底下的螢幕閃著微弱的雪花。螢幕下方的牆上好像裂開了一道縫。";
   }
   if (flags.lid) return "螢幕的蓋子已經打開了。";
   return "走廊只有一盞燈，一直在閃。燈下的牆上好像嵌著什麼。";

@@ -88,8 +88,8 @@ export const meta = {
   hx: HX,
   hz: HZ,
   arrive: { x: 0, z: HZ - 1.2, yaw: 0, pitch: 0.02 },
-  // 回客廳：出現在客廳東牆往玄關的走道口，面向客廳
-  exits: [{ dir: "south", to: "parlor", at: FROM_GATE }],
+  // 回客廳：出現在客廳東牆往玄關的走道口，面向客廳。要走到門前按「開門」（door）才會回去
+  exits: [{ dir: "south", to: "parlor", at: FROM_GATE, door: "back" }],
   solids: [
     { x: CABINET.x, z: CABINET.z, hw: CABINET.w / 2 + 0.04, hd: CABINET.d / 2 + 0.04 },
     { x: BAG.x, z: BAG.z, hw: 0.26, hd: 0.18 },
@@ -194,8 +194,9 @@ export function build(world) {
   return {};
 }
 
-/** 玩家正在看的東西。回傳 ""、"gate"、"lock"、"cabinet"、"luggage"、"hooks"、"bucket"。 */
+/** 玩家正在看的東西。回傳 ""、"gate"、"lock"、"cabinet"、"luggage"、"hooks"、"bucket"、"painting"、"back"（回客廳的門）。 */
 export function target(pose, gaze) {
+  if (gaze.south && pose.z > HZ - 1.6 && Math.abs(pose.x) < 0.7) return "back";
   if (gaze.north && pose.z < HZ - 1.6) {
     if (pose.x > LOCK.x - 0.75 && pose.x < LOCK.x + 0.75) return "lock";
     if (pose.x < -0.85) return "bucket";
@@ -268,12 +269,14 @@ export function line(flags, mood, spot) {
   if (spot === "luggage") return "我回家那天提進來的行李，還放在原地。拉鍊被拉開了一半。";
   if (spot === "hooks") return "掛鉤是空的。家裡的鑰匙一向掛在這裡。";
   if (spot === "bucket") return "傘桶裡只有一把折斷的傘。";
+  if (spot === "back") return "回客廳的門。";
   if (spot === "painting") return "西牆掛著一張畫，只有幾道橫線和豎線，說明牌寫著「年在一起」。底下的相框是空的，框裡只有「全家福」三個字。";
   return "玄關。大門就在正前方，門邊有一道電子鎖。身後是客廳。";
 }
 
 export function actLabel(flags, spot) {
   if (spot === "painting") return "看這張畫";
+  if (spot === "back") return "開門";
   if (flags.green) return "";
   if (spot === "lock") return "輸入電子鎖密碼";
   return "";
@@ -291,15 +294,19 @@ export const KEYPAD = [
   ["*", "清除"], ["0", ""], ["#", "確認"],
 ];
 
+// 全家福已經湊齊的玩家輸入密碼 A：門可以開了，但先問一句（12/09）
+export const ASK_ALONE = ["你可以出去了。", "但……你只要自己出去嗎？"];
+
 /**
  * 電子鎖的畫面。room.js 保管輸入的字串（ui.gateEntry），每按一鍵就重畫一次。
- * ctx：{ entry, fails, green, shake, outside, onDigit, onClear, onSubmit, onClose }
+ * ctx：{ entry, fails, green, shake, outside, ask, onDigit, onClear, onSubmit, onClose, onGo, onStay }
+ * ask 為 true：密碼 A 對了、但全家福三片都在身上，鍵盤先鎖住，問玩家要不要就這樣自己出去（onGo／onStay）。
  */
 export function openLock(fillSheet, ctx) {
-  const { entry = "", fails = 0, green = "", shake = false } = ctx;
+  const { entry = "", fails = 0, green = "", shake = false, ask = false } = ctx;
 
   const panel = document.createElement("div");
-  panel.className = green ? "gate-lock green" : "gate-lock";
+  panel.className = green ? "gate-lock green" : ask ? "gate-lock ask" : "gate-lock";
   if (shake) panel.classList.add("shake");
 
   const screen = document.createElement("div");
@@ -307,7 +314,7 @@ export function openLock(fillSheet, ctx) {
   const led = document.createElement("i");
   led.className = "gate-led";
   const dots = document.createElement("b");
-  dots.textContent = green ? "OPEN" : "●".repeat(entry.length);
+  dots.textContent = green || ask ? "OPEN" : "●".repeat(entry.length);
   screen.append(led, dots);
 
   const pad = document.createElement("div");
@@ -321,7 +328,7 @@ export function openLock(fillSheet, ctx) {
     const l = document.createElement("small");
     l.textContent = letters;
     key.append(n, l);
-    key.disabled = !!green;
+    key.disabled = !!green || ask;
     key.addEventListener("click", () => {
       if (num === "*") ctx.onClear();
       else if (num === "#") ctx.onSubmit();
@@ -340,7 +347,7 @@ export function openLock(fillSheet, ctx) {
   head.textContent = "玄關電子鎖";
   const intro = document.createElement("p");
   intro.className = "sheet-note";
-  intro.textContent = `一道裝在門框上的電子鎖。顯示窗亮著${green ? "綠燈" : "紅燈"}，鍵盤上每個數字下面還印著幾個英文字母，像以前的手機。`;
+  intro.textContent = `一道裝在門框上的電子鎖。顯示窗亮著${green || ask ? "綠燈" : "紅燈"}，鍵盤上每個數字下面還印著幾個英文字母，像以前的手機。`;
 
   const close = document.createElement("button");
   close.type = "button";
@@ -349,6 +356,25 @@ export function openLock(fillSheet, ctx) {
   close.addEventListener("click", ctx.onClose);
 
   const bits = [head, intro, panel, status];
+  if (ask) {
+    status.textContent = ASK_ALONE[0];
+    const q = document.createElement("p");
+    q.className = "sheet-note gate-ask";
+    q.textContent = ASK_ALONE[1];
+    bits.push(q);
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "btn";
+    go.textContent = "就這樣出去";
+    go.addEventListener("click", ctx.onGo);
+    const stay = document.createElement("button");
+    stay.type = "button";
+    stay.className = "btn";
+    stay.textContent = "再想想";
+    stay.addEventListener("click", ctx.onStay);
+    fillSheet(bits, [go, stay]);
+    return;
+  }
   // 輸錯之後門外的回應就寫在鎖的下面（玩家這時盯著鎖，看不到畫面下方的獨白）
   if (ctx.outside) {
     const out = document.createElement("p");
