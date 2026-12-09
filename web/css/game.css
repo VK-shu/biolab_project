@@ -2262,6 +2262,9 @@
 /* 電視打開：雪花 → 映出客廳（你站在電視前，一個黑影從你身後走過）→ 畫面縮成一條線斷電。平常整片是黑的 */
 .tv-screen { position: absolute; inset: 4px; overflow: hidden; opacity: 0; background: #000; }
 .tv-screen.snow, .tv-screen.feed { opacity: 1; }
+.tv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.tv-screen.video { opacity: 1; }
+.tv-screen.video .tv-video { opacity: 1; }
 .tv-snow {
   position: absolute;
   inset: 0;
@@ -2781,6 +2784,16 @@
   color: var(--cinnabar);
   text-align: center;
 }
+/* ==== 開場影片：全黑底、影片置中不裁切，播完淡出接背景故事 ==== */
+.opening-video {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: #000;
+  transition: opacity 0.9s ease;
+}
+.opening-video video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.opening-video.fade-out { opacity: 0; }
 /* ==== 開場的背景故事 ====
    全黑的畫面，一頁一頁浮現段落；家規那頁的三條用紅色的序號，像被逐條交代 */
 .prologue {

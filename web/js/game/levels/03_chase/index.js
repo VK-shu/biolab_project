@@ -127,11 +127,15 @@ function buildTvWall(world) {
   return screen;
 }
 
-// 電視螢幕裡的東西：雪花，和電視「看出去」的客廳（後面是回走廊的門口、中間是沙發、最前面是站在電視前的你），
-// 一個黑影從你身後走過去。平常整片是黑的，打開電視時 room.js 依序加上 snow、feed、off。
+// 電視螢幕裡的東西：第一次打開時播 assets/videos/opentv.mp4（雪花 → 電視看出去的客廳、黑影閃過 → 斷電），
+// room.js 加上 video。影片載不到時改用下面的備用畫面：雪花，和電視「看出去」的客廳（後面是回走廊的門口、
+// 中間是沙發、最前面是站在電視前的你），一個黑影從你身後走過去；room.js 依序加上 snow、feed、off。平常整片是黑的。
+export const TV_VIDEO = "/assets/videos/opentv.mp4";
+
 function tvFeed() {
   const screen = h("div", { class: "tv-screen" });
-  screen.innerHTML = `<i class="tv-snow"></i>
+  screen.innerHTML = `<video class="tv-video" src="${TV_VIDEO}" preload="auto" playsinline></video>
+    <i class="tv-snow"></i>
     <svg class="tv-feed" viewBox="0 0 160 92" preserveAspectRatio="none" aria-hidden="true">
       <rect width="160" height="92" fill="#2e302c"/>
       <polygon points="0,0 160,0 118,14 42,14" fill="#20221f"/>
@@ -570,7 +574,7 @@ export function line(flags, mood, spot, relaxing, clues = []) {
   }
   if (mood.caught) return `祂抓住你了（失誤 ${flags.caughtCount || 0} / ${MAX_CAUGHT}）。你被退回客廳門口。`;
   if (mood.tv === "snow") return "螢幕閃出一片雪花。";
-  if (mood.tv === "feed") return "雪花裡慢慢浮出客廳的畫面，畫面裡的你站在電視前面。";
+  if (mood.tv === "feed") return "雪花裡慢慢浮出客廳的畫面，像是從電視這裡往外看的客廳。";
   if (mood.tv === "off") return "電視「啪」地一聲，自己斷電了。";
   if (flags.hid && !clues.includes("photo_shard_3") && spot !== "burner") return "祂退進暗處了。香爐裡的灰好像被翻動過。";
   if (mood.shade === "gone" && (mood.age || 0) < 7) return "黑影像煙一樣散了，只留下濃得令人作嘔的線香和潮濕的霉味。";

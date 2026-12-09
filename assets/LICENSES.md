@@ -23,3 +23,5 @@
 | clues/l3_photo_whole.png | 組內提供，原檔 Clue/07_reassembled_family.png | 2026-12-02 | 供本遊戲使用 | 三片碎片拼好、在香爐上烤過的正常全家福 |
 | images/ending_burning_photo.png | 組內提供，原檔 Clue/06_ending_smile.png | 2026-12-06 | 供本遊戲使用 | 好結局：臉被塗掉的異常全家福在陽光下燒起來 |
 | textures/*.jpg（terrazzo、plaster_cream、paint_teal、wood_dark、wood_red、iron_red、ceiling、leather、floral） | 以 Python（numpy + Pillow）程式產生的可拼接材質，沒有使用任何外部圖片 | 2026-12-08 | 本專案自製，供本遊戲使用 | 古早家場景材質：磨石子地板、灰泥牆、綠漆護牆、木紋、紅漆神明桌、生鏽紅鐵門、天花板水漬、皮沙發、花布窗簾 |
+| videos/1.mp4、2.mp4、3.mp4 | AI 影片生成（工具與版本待補） | 2026-12-09 | 依該工具條款（待補） | 開場影片三段（各約 10 秒，第一人稱）：冬日傍晚回到被黑布封窗的家／燭光客廳與背對的爸媽剪影／深夜從床上看房門、門縫紅光被黑影擋過。提示詞見專案的 opening_video_prompts_v4.md；第三段用遊戲臥室截圖當參考圖 |
+| videos/opentv.mp4 | AI 影片生成（工具與版本待補） | 2026-12-09 | 依該工具條款（待補） | 客廳第一次開電視播的畫面（約 5.5 秒）：雪花 → 從電視看出去的空客廳、黑影閃過沙發前 → CRT 斷電；用遊戲客廳截圖當參考圖 |

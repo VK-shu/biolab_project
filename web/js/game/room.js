@@ -1697,9 +1697,52 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     mood.tv = "snow";
     announced = "";
     tone(1400, 0.03, "square", 0.02);   // 按下開關
+    const later = (ms, fn) => setTimeout(() => { if (running) fn(); }, ms);
+    // 有 opentv.mp4 就播影片（影片裡自己有雪花、黑影和斷電），播完才算看過；載不到就用下面的備用畫面
+    const video = screen?.querySelector(".tv-video");
+    if (video && video.error == null) {
+      let done = false;
+      const endVideo = () => {
+        if (done) return;
+        done = true;
+        video.pause();
+        screen.classList.remove("video");
+        mood.tv = "off";
+        announced = "";
+        flags.tvSeen = true;
+        snapshot();
+        later(1200, () => {
+          mood.tv = "";
+          mood.zoomTo = before;
+          announced = "";
+        });
+      };
+      const fallback = () => {
+        if (done) return;
+        done = true;
+        screen.classList.remove("video");
+        playTvFallback(screen, before, later);
+      };
+      video.currentTime = 0;
+      video.volume = clamp(getVolume(), 0, 1);
+      video.addEventListener("ended", endVideo, { once: true });
+      video.addEventListener("error", fallback, { once: true });
+      screen.classList.add("video");
+      mood.tv = "feed";
+      video.play().catch(() => {
+        video.muted = true;   // 瀏覽器不讓有聲播放時改成靜音再試
+        video.play().catch(fallback);
+      });
+      return;
+    }
+    playTvFallback(screen, before, later);
+  }
+  // 備用的電視畫面（沒有影片時）：雪花 1 秒 → 客廳畫面 → 黑影過去一秒後「啪」斷電
+  function playTvFallback(screen, before, later) {
+    mood.tv = "snow";
+    announced = "";
     hiss(1.0, 0.05);
     screen?.classList.add("snow");
-    const later = (ms, fn) => setTimeout(() => { if (running) fn(); }, ms);
     later(1000, () => {
       screen?.classList.replace("snow", "feed");
       mood.tv = "feed";

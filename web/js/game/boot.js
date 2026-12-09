@@ -86,7 +86,7 @@ function showMenu() {
     clearSave();
     const player = save?.player || "p01";
     const fresh = writeSave({ ...FRESH, player });
-    showPrologue(() => enterRoom(fresh));
+    showOpeningVideos(() => showPrologue(() => enterRoom(fresh)));
   };
   // 已經有存檔時先問一聲。用畫面裡的確認框，不用瀏覽器的 confirm（鍵盤 C、D、Q 才按得到）
   start.addEventListener("click", () => {
@@ -106,6 +106,51 @@ function showMenu() {
   cont.addEventListener("click", () => enterRoom(loadSave()));
   const named = info?.profile && !String(info.profile).startsWith("_") ? info.profile : "p01";
   cal.addEventListener("click", () => showCalibrate(save?.player || named));
+}
+
+// 開場影片：按「開始遊戲」之後依序播 assets/videos/1.mp4、2.mp4、3.mp4，全部播完才接背景故事文字。
+// 點「跳過」或按 Esc 直接跳到文字；某一段載不到就跳下一段，不會卡住。「繼續遊戲」不播。
+const OPENING_VIDEOS = ["/assets/videos/1.mp4", "/assets/videos/2.mp4", "/assets/videos/3.mp4"];
+
+function showOpeningVideos(done) {
+  room?.stop();
+  room = null;
+  const root = el("section", "opening-video");
+  const video = document.createElement("video");
+  video.playsInline = true;
+  video.preload = "auto";
+  const skip = el("button", "btn ghost prologue-skip", "跳過");
+  skip.type = "button";
+  root.append(video, skip);
+  app.replaceChildren(root);
+  let index = -1;
+  let finished = false;
+  function finish() {
+    if (finished) return;
+    finished = true;
+    removeEventListener("keydown", onKey);
+    video.pause();
+    root.classList.add("fade-out");
+    setTimeout(done, 900);
+  }
+  function playNext() {
+    if (finished) return;
+    index += 1;
+    if (index >= OPENING_VIDEOS.length) { finish(); return; }
+    video.src = OPENING_VIDEOS[index];
+    video.play().catch(() => {
+      // 被瀏覽器擋下有聲自動播放時改成靜音再試一次；還是不行就跳下一段
+      if (finished) return;
+      video.muted = true;
+      video.play().catch(playNext);
+    });
+  }
+  function onKey(e) { if (e.key === "Escape") { e.preventDefault(); finish(); } }
+  video.addEventListener("ended", playNext);
+  video.addEventListener("error", playNext);
+  skip.addEventListener("click", finish);
+  addEventListener("keydown", onKey);
+  playNext();
 }
 
 // 開場的背景故事：一頁一頁顯示，段落依序浮現。按 Q（或點一下、空白鍵、Enter、→）：還在浮現就全部顯示，
