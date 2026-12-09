@@ -2,7 +2,7 @@
 
 以 EEG（BrainLink）與 EMG（自製電路）控制的單人密室逃脫遊戲。
 遊戲畫面是網頁（在電腦的瀏覽器裡玩），所有訊號都回到電腦用 Python 處理。
-目前進度與待辦見 `docs/今日進度報告1114.md` 與 `docs/今日進度報告1117.md`。接硬體時照 `docs/硬體測試清單1118.md` 一步一步做。
+目前進度與待辦見 `docs/notes/今日進度報告1114.md` 與 `docs/notes/今日進度報告1117.md`。接硬體時照 `docs/notes/硬體測試清單1118.md` 一步一步做。
 
 ## 資料流
 
@@ -94,7 +94,7 @@ source.state.p_focus;        // 最新的放鬆 / 專注值
 | 路徑 | 用途 |
 |---|---|
 | web/ | 網頁版遊戲：`index.html`、`css/`、`js/`（`challenges/` 是各種題目）、`tests/` |
-| assets/ | 美術、音效、字型。網頁用 `/assets/...` 讀取；來源與授權記在 `assets/LICENSES.md` |
+| assets/ | 美術、音效、字型。網頁用 `/assets/...` 讀取；來源與授權記在 `assets/LICENSES.md`；`assets/source/` 是組員提供的原檔（遊戲不直接讀） |
 | src/signals | 讀取 EMG 與 BrainLink、時間戳、模擬訊號來源 |
 | src/processing | EMG 包絡線與握拳、眨眼偵測、EEG 特徵與狀態估計 |
 | src/hub | 事件格式、SignalHub、給瀏覽器的伺服器（`web.py`）、UDP 伺服器（`server.py`） |
@@ -109,7 +109,7 @@ source.state.p_focus;        // 最新的放鬆 / 專注值
 | models/ | EEG 模型（eeg_lda.json）與評估報告 |
 | data/ | raw：原始資料；processed：特徵快取；profiles：個人校正檔；logs：遊戲紀錄（都不進版控） |
 | experiments/ | 四項實驗的流程、紀錄、結果 |
-| docs/ | 提案、進度報告、期末報告、筆記、設計決定 |
+| docs/ | 提案（`proposal/`）、進度報告、期末報告、筆記（`notes/`，依日期的進度與硬體測試紀錄）、設計決定 |
 | story/ | 故事與題目設計（`story.md`） |
 | reference/ | 實驗二、三的程式（唯讀參考） |
 | bci_dataset_115-1_anon/ | 課程提供的 EEG 資料集（21 位受試者） |
