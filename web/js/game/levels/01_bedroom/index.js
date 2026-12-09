@@ -38,10 +38,12 @@ const WARDROBE = { x: SHELF.x - SHELF.w / 2 - 0.05 - 0.49, z: IN_X - 0.29, w: 0.
 // 每格放一疊，靠牆的疊得高、靠走道的矮；位置和尺寸用固定種子，每次載入長一樣。
 // 最底層的紙箱算進 solids（擋路）；衣櫃、書櫃頂上和床尾的幾個只是擺著。
 // 箱子上只寫字、不寫數字，免得被當成密碼。
-const CARTON_LABELS = ["雜物", "冬衣", "舊書", "易碎", "廚具", "棉被", "玩具", "雜物", "相簿", "電器", "", ""];
+const CARTON_LABELS = ["雜物", "冬衣", "舊書", "易碎", "棉被", "相簿"];
+const CARTON_TOP = 2.75;   // 疊到離天花板（3 公尺）還有一點空隙就停
 const CARTONS = (() => {
   const rand = seeded(1209);
   const out = [];
+  const mid = (cx) => Math.abs(cx + 1.95) < 0.1;
   const zone = (cols, rows, wallX) => {
     for (const cx of cols) {
       for (const cz of rows) {
@@ -49,17 +51,24 @@ const CARTONS = (() => {
         const w = 0.5 + rand() * 0.12;
         const d = 0.48 + rand() * 0.12;
         const nearWall = Math.abs(cx - wallX) < 0.4;
-        const layers = nearWall ? 2 + Math.floor(rand() * 3) : 1 + Math.floor(rand() * 2);
+        // 靠牆的疊到快碰到天花板，中間那排疊到一個人高，靠走道的矮一點
+        const layers = nearWall ? 5 + Math.floor(rand() * 2) : mid(cx) ? 3 + Math.floor(rand() * 3) : 2 + Math.floor(rand() * 2);
         let lift = 0;
         for (let k = 0; k < layers; k++) {
-          const shrink = k * 0.03;
-          const h = 0.34 + rand() * 0.14;
+          const shrink = k * 0.02;
+          let h = 0.34 + rand() * 0.14;
+          if (lift + h > CARTON_TOP) break;
+          // 破舊程度：大部分普通，有些泡過水、有些角被撕破、有些被上面壓扁
+          const r = rand();
+          const wear = r < 0.5 ? "" : r < 0.7 ? "stained" : r < 0.88 ? "torn" : "crushed";
+          if (wear === "crushed") h *= 0.82;
           out.push({
-            x: cx + (rand() - 0.5) * 0.04, z: cz + (rand() - 0.5) * 0.04,
+            x: cx + (rand() - 0.5) * 0.05, z: cz + (rand() - 0.5) * 0.05,
             w: w - shrink, d: d - shrink, h, lift,
-            turn: (rand() - 0.5) * (k ? 10 : 5),
-            label: CARTON_LABELS[Math.floor(rand() * CARTON_LABELS.length)],
-            open: k === layers - 1 && rand() < 0.25,         // 最上面那個偶爾是開著的
+            turn: (rand() - 0.5) * (k ? 12 : 5),
+            label: rand() < 0.22 ? CARTON_LABELS[Math.floor(rand() * CARTON_LABELS.length)] : "",   // 大部分不寫字
+            open: k === layers - 1 && rand() < 0.3,          // 最上面那個偶爾是開著的
+            wear,
           });
           lift += h;
         }
@@ -293,7 +302,7 @@ function buildCartons(world) {
     g.className = "prop";
     g.style.transform = `translate3d(${c.x * M}px, 0, ${c.z * M}px) rotateY(${c.turn}deg)`;
     world.append(g);
-    const b = box(g, `carton${c.open ? " open" : ""}`, 0, 0, c.w, c.h, c.d, c.lift);
+    const b = box(g, `carton${c.open ? " open" : ""}${c.wear ? ` ${c.wear}` : ""}`, 0, 0, c.w, c.h, c.d, c.lift);
     if (c.label) {
       for (const side of [".south", ".north", ".east", ".west"]) {
         const f = b.querySelector(`.carton${side}`);

@@ -433,3 +433,42 @@
   rotate: -4deg;
   writing-mode: horizontal-tb;
 }
+/* 破舊的箱子 */
+/* 泡過水：側面一大片深色水漬、下緣發黑發軟 */
+.carton.stained:not(.top) {
+  background:
+    radial-gradient(ellipse 55% 45% at 35% 85%, rgba(40, 22, 8, 0.55), transparent 70%),
+    radial-gradient(ellipse 30% 25% at 70% 40%, rgba(50, 30, 10, 0.35), transparent 70%),
+    linear-gradient(transparent 70%, rgba(20, 10, 4, 0.5)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.28), transparent 8% 92%, rgba(0, 0, 0, 0.28)),
+    repeating-linear-gradient(90deg, rgba(60, 36, 14, 0.07) 0 1px, transparent 1px 4px),
+    linear-gradient(#93703f, #6e5030);
+}
+.carton.stained.top {
+  background:
+    radial-gradient(ellipse 50% 40% at 60% 40%, rgba(40, 22, 8, 0.45), transparent 70%),
+    linear-gradient(90deg, transparent 42%, rgba(160, 140, 100, 0.3) 42% 48%, transparent 48%),
+    linear-gradient(transparent 49.4%, rgba(40, 24, 10, 0.55) 49.4% 50.6%, transparent 50.6%),
+    linear-gradient(135deg, #a07e4c, #7e5e34);
+}
+/* 角被撕破：側面右上缺一塊、露出裡面的黑；上蓋的膠帶翹起一半 */
+.carton.torn:not(.top) {
+  clip-path: polygon(0 0, 48% 0, 55% 14%, 63% 6%, 72% 26%, 84% 18%, 100% 38%, 100% 100%, 0 100%);
+}
+.carton.torn.top {
+  background:
+    linear-gradient(90deg, transparent 42%, rgba(196, 176, 130, 0.55) 42% 58%, transparent 58%) 0 0 / 100% 46% no-repeat,
+    linear-gradient(transparent 49.4%, rgba(40, 24, 10, 0.55) 49.4% 50.6%, transparent 50.6%),
+    linear-gradient(135deg, #b08a56, #8e6a3c);
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 86% 70%, 78% 100%, 0 100%);
+}
+/* 被壓扁：側面中間鼓出來的皺摺，邊線歪掉 */
+.carton.crushed:not(.top) {
+  background:
+    linear-gradient(176deg, transparent 38%, rgba(0, 0, 0, 0.35) 44%, rgba(255, 230, 190, 0.08) 48%, transparent 56%),
+    linear-gradient(184deg, transparent 58%, rgba(0, 0, 0, 0.25) 64%, transparent 70%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 10% 90%, rgba(0, 0, 0, 0.3)),
+    repeating-linear-gradient(90deg, rgba(60, 36, 14, 0.07) 0 1px, transparent 1px 4px),
+    linear-gradient(#94703f, #765633);
+  clip-path: polygon(0 3%, 50% 0, 100% 5%, 98% 52%, 100% 100%, 0 100%, 2% 50%);
+}
