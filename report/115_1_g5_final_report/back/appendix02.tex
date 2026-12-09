@@ -1,0 +1,48 @@
+\section{Per-subject Offline Results}\label{app:app02}
+\tabref{tab:per_subject} lists the LOSO single-window accuracy of all 21 subjects. The left half is the comparison of the four models and the right half the personalization of the shrinkage LDA; the ``LDA'' and ``Population'' columns are identical. The raw outputs are:
+\begin{itemize}[leftmargin=*, nosep]
+    \item \texttt{models/eeg\_model\_comparison.txt} (from \texttt{src/tools/compare\_eeg\_models.py})
+    \item \texttt{models/eeg\_lda\_report.txt} (from \texttt{src/tools/train\_eeg.py})
+\end{itemize}
+Only class 1 (relax) and class 2 (focus) are used for all subjects; class 3 (Stroop) is excluded, and no subject is excluded.
+
+\begin{table}[!htb]
+    \centering
+    \caption{Single-window accuracy per held-out subject (test data: rounds 4--10). ``Picked'' is the model chosen by auto-selection (Pop.\ = population, Pers.\ = personal).}
+    \label{tab:per_subject}
+    \small
+    \begin{tabular}{@{} l cccc ccc l @{}}
+        \toprule
+        & \multicolumn{4}{c}{\textbf{Four models (population)}} & \multicolumn{4}{c}{\textbf{Shrinkage LDA personalization}} \\
+        \cmidrule(lr){2-5} \cmidrule(l){6-9}
+        \textbf{Subject} & MLP & SVM & RF & LDA & Population & Personal & Auto & Picked \\
+        \midrule
+        S01 & 0.527 & 0.570 & 0.591 & 0.561 & 0.561 & 0.578 & 0.578 & Pers. \\
+        S02 & 1.000 & 0.987 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & Pop. \\
+        S03 & 0.412 & 0.454 & 0.487 & 0.441 & 0.441 & 0.571 & 0.571 & Pers. \\
+        S04 & 0.597 & 0.613 & 0.567 & 0.580 & 0.580 & 0.639 & 0.639 & Pers. \\
+        S05 & 0.597 & 0.580 & 0.571 & 0.576 & 0.576 & 0.647 & 0.647 & Pers. \\
+        S06 & 0.361 & 0.395 & 0.416 & 0.353 & 0.353 & 0.794 & 0.794 & Pers. \\
+        S07 & 0.908 & 0.945 & 0.891 & 0.933 & 0.933 & 0.979 & 0.979 & Pers. \\
+        S08 & 0.929 & 0.937 & 0.891 & 0.966 & 0.966 & 0.950 & 0.950 & Pers. \\
+        S09 & 0.824 & 0.903 & 0.895 & 0.941 & 0.941 & 0.861 & 0.941 & Pop. \\
+        S10 & 0.610 & 0.610 & 0.640 & 0.657 & 0.657 & 0.818 & 0.818 & Pers. \\
+        S11 & 0.727 & 0.752 & 0.735 & 0.765 & 0.765 & 0.672 & 0.672 & Pers. \\
+        S12 & 0.845 & 0.878 & 0.903 & 0.878 & 0.878 & 0.853 & 0.853 & Pers. \\
+        S13 & 0.597 & 0.580 & 0.601 & 0.601 & 0.601 & 0.634 & 0.601 & Pop. \\
+        S14 & 0.664 & 0.739 & 0.752 & 0.769 & 0.769 & 0.529 & 0.769 & Pop. \\
+        S15 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & Pop. \\
+        S16 & 0.857 & 0.845 & 0.824 & 0.849 & 0.849 & 0.773 & 0.773 & Pers. \\
+        S17 & 0.592 & 0.630 & 0.630 & 0.605 & 0.605 & 0.454 & 0.605 & Pop. \\
+        S18 & 0.983 & 0.996 & 0.992 & 0.992 & 0.992 & 0.996 & 0.992 & Pop. \\
+        S19 & 0.563 & 0.576 & 0.609 & 0.580 & 0.580 & 0.668 & 0.580 & Pop. \\
+        S20 & 0.849 & 0.857 & 0.853 & 0.866 & 0.866 & 0.861 & 0.866 & Pop. \\
+        S21 & 0.664 & 0.622 & 0.689 & 0.697 & 0.697 & 0.676 & 0.697 & Pop. \\
+        \midrule
+        Mean & 0.719 & 0.737 & 0.740 & 0.743 & 0.743 & 0.760 & 0.777 & \\
+        SD & 0.187 & 0.184 & 0.173 & 0.192 & 0.192 & 0.165 & 0.153 & \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Auto-selection does not always pick the better model for every subject: the choice is based on the first 3 rounds (calibration data), while the test uses rounds 4--10. For example, S08, S11, S12 and S16 picked the personal model although the population model was better, and S13 and S19 the other way round. On average, auto-selection is still better than always using either model.

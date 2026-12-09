@@ -1,0 +1,285 @@
+\section{系統整合與應用}\label{sec:application}
+「異變之家」是一款在瀏覽器中執行的第一人稱恐怖密室逃脫遊戲。玩家返鄉後發現父母沉迷某種神祕宗教，家中擺滿符號與蠟燭，還多了奇怪的家規；半夜醒來時房間一片漆黑、房門被符紙封住，玩家要穿過臥室、走廊、客廳、玄關四個房間逃出這個家。遊戲中的關鍵動作由三種生理輸入驅動：\secref{sec:eeg}的腦波狀態（放鬆／專注）、同一個 Fp1 訊號偵測到的眨眼，以及實驗二自製電路量到的肌電（握拳）。
+
+\subsection{應用概念與設計目標}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{平台}：遊戲畫面以 HTML、CSS 3D transform 與 JavaScript（ES modules）撰寫，音效使用 Web Audio API，不使用遊戲引擎或前端框架；訊號處理是一個 Python 程序，同時提供網頁與訊號串流（\texttt{uv run python -m src.hub.web}）。選擇網頁而非 Unity 等引擎，是為了讓組員不需安裝額外軟體就能測試，也方便直接重用 Python 的訊號處理程式。
+    \item \textbf{玩家操作}：以 W／A／S／D 或方向鍵移動、滑鼠轉動視角，在房間中尋找物件與線索；Q 鍵與物件互動，E 鍵打開背包，畫面上的按鈕一律用鍵盤（C、D 左右選擇，Q 按下）操作，避免玩家在戴著電極時還要切換滑鼠點擊。找物件、閱讀線索與推理密碼這些一般解謎動作用鍵盤滑鼠完成；而「看清楚」「打開」「推開」「躲避」這些關鍵動作必須用生理訊號完成（\tabref{tab:control_mapping}）。
+    \item \textbf{關卡流程}：臥室（在黑暗中專注讓字浮現、握拳開燈、以眨眼與握拳轉開密碼鎖、從貓眼專注觀察門外、握拳推門）$\rightarrow$ 走廊（跟著音樂盒的節奏握拳）$\rightarrow$ 客廳（跪拜時忍住不眨眼、閉眼放鬆祈禱擊退黑影）$\rightarrow$ 玄關（依一路收集的線索輸入密碼、握拳推開大門）。遊戲有三種結局：失敗太多次會進入壞結局，醒回臥室重新開始（保留已找到的線索）；只輸入第一組密碼可以獨自逃出（普通結局）；收集並烤出全家福碎片背面的線索、輸入第二組密碼則進入好結局。
+    \item \textbf{設計目標}：
+        \begin{enumerate}
+            \item \textbf{訊號的意義要和劇情動作一致}：「凝神」才看得清、「用力」才推得開、「閉眼祈禱」才能平靜、「不敢眨眼」才不會被抓。玩家不需要記操作對應，憑直覺就知道該做什麼。
+            \item \textbf{依訊號的反應速度分配任務}：腦波分類器需要 4 秒視窗，只用在本來就需要「維持一段時間」的任務（凝視、祈禱），並以累積計量呈現；需要即時反應的離散動作（點燈、確認密碼、節奏拍點、眨眼）交給肌電與眨眼。
+            \item \textbf{誤判不會讓遊戲卡死}：進度採累積／衰退，判錯只會讓進度條退一點；失敗會進入壞結局的輪迴而非直接結束，已找到的線索會保留。
+            \item \textbf{個人化}：開局校正為每位玩家建立個人門檻與模型（\figref{fig:calibration}），沒有校正的項目使用預設值。
+            \item \textbf{可在沒有硬體時開發與展示}：模擬模式（\texttt{--sim}）以鍵盤產生合成的肌電、腦波與眨眼訊號，並且\textbf{走完整的 Python 處理流程}，因此遊戲邏輯與訊號處理可以分開開發與測試。本報告的遊戲截圖皆在模擬模式下擷取。
+        \end{enumerate}
+\end{itemize}
+
+\begin{figure}[!htb]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{01_title.jpg}
+        \caption{標題畫面}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{02_prologue_rules.jpg}
+        \caption{開場故事中的「新家規」}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{10_corridor.jpg}
+        \caption{走廊}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{16_parlor.jpg}
+        \caption{客廳與神明桌}
+    \end{subfigure}
+    \caption{遊戲畫面（模擬模式下擷取）。家規的三條規則分別預告了之後以專注、握拳與放鬆解開的關卡。}
+    \label{fig:game_overview}
+\end{figure}
+
+\subsection{肌電訊號的擷取與處理}\label{sec:emg}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{類比前端}：沿用實驗二的 EMG 電路\cite{exp2report}，依序為 AD620 儀表放大器\cite{ad620}、低通濾波、60 Hz 陷波、高通濾波、後級放大與準位平移（運算放大器皆為 LM358\cite{lm358}），電源 $\pm$5 V，輸出直接接 Arduino 的 A0。各級的設計值與實驗二的量測值見\tabref{tab:emg_frontend}。EMG 版本是把 ECG 電路低通濾波器的兩顆電容縮小十倍，把截止頻率從 41.68 Hz 提高到 416.8 Hz；高通維持 1.125 Hz，因此整體通帶約為 1.1--417 Hz。
+    \item \textbf{電極位置}：\todo{待補：電極貼在哪一條肌肉（量測電極與參考電極的位置）。}
+    \item \textbf{與實驗二相比的修改}：\todo{待確認：期末是否修改過電路（例如依實驗二的建議降低增益、把高通截止提高到約 10 Hz、加上 A0 的保護電阻與二極體）。11/24 的硬體健檢中有 46\% 的取樣點碰到 ADC 上下限（\ref{sec:discussion} 節），如有降增益重測請補上數字。}
+    \item \textbf{數位化與傳輸}：Arduino UNO 的 10 位元 ADC 以 \texttt{micros()} 計時、每 4000 $\mu$s 取樣一次（250 Hz），每筆讀值以 3 個位元組 \texttt{[0xAA][高位][低位]} 經 HC-05（藍牙 Classic SPP，9600 baud）送出（\texttt{firmware/emg\_stream}）。每秒 750 位元組，約占 9600 baud 實際容量（約 960 位元組／秒）的 78\%，因此取樣率無法再往上調。11/24 以健檢工具 \texttt{src.tools.bringup} 錄 20 秒，實際取樣率 250.0 Hz、掉包 0 位元組、最長 51 ms 沒有收到資料。
+    \item \textbf{數位訊號處理}（\texttt{src/processing/emg.py}，全部為因果濾波，逐塊處理並保留濾波器狀態）：
+        \begin{enumerate}
+            \item 2 階 Butterworth 高通 20 Hz：去除直流偏移、基線漂移與動作造成的低頻擺動（硬體高通只有 1.1 Hz）。
+            \item 60 Hz IIR 陷波（$Q=10$）：去除市電干擾。
+            \item 全波整流（取絕對值）。
+            \item 2 階 Butterworth 低通 6 Hz：得到肌電包絡\cite{deluca1997use}。
+        \end{enumerate}
+        由於取樣率只有 250 Hz，125 Hz 以上的肌電成分會混疊，取樣後的波形不能代表真正的肌電波形\cite{exp2report}；但包絡仍然反映肌肉是否收縮與收縮的強弱，對判斷握拳已經足夠。
+    \item \textbf{門檻與事件偵測}：開局校正請玩家「手臂放鬆 5 秒」與「最大力握拳 5 秒」。基線取放鬆段包絡的中位數、雜訊以中位數絕對差估計（$\sigma = 1.4826\,\mathrm{MAD}$）、最大收縮取握拳段包絡的第 75 百分位數（不受握到一半鬆掉影響）。包絡依此換算成 0--1 的握力比例後，以遲滯判斷握拳：
+        \[
+            \theta_\text{on} = \mathrm{clip}\!\left(\frac{8\sigma}{\text{MVC}-\text{基線}},\ 0.20,\ 0.50\right),\qquad
+            \theta_\text{off} = 0.6\,\theta_\text{on},
+        \]
+        超過 $\theta_\text{on}$ 且維持 0.02 秒才算開始握拳，低於 $\theta_\text{off}$ 且維持 0.06 秒才算放開，避免在門檻附近來回跳動。校正後還會檢查放鬆段裡有沒有被誤判成握拳的片段。節奏關卡另外使用一個沒有遲滯（$\theta_\text{off}=\theta_\text{on}$）的偵測器，否則連續兩拍之間沒有完全放鬆時，第二拍會和第一拍併成一次握拳。
+\end{itemize}
+
+\begin{table}[!htb]
+    \centering
+    \caption{EMG 類比前端各級的設計值與實驗二的量測值\cite{exp2report}。}
+    \label{tab:emg_frontend}
+    \small
+    \begin{tabular}{@{} l l l @{}}
+        \toprule
+        \textbf{級} & \textbf{設計值} & \textbf{實驗二量測} \\
+        \midrule
+        前級放大（AD620，$R_G=427.8\,\Omega$） & 增益 116.5 & 117.2 \\
+        低通（Sallen--Key，EMG 版本） & $f_c = 416.8$ Hz，$Q \approx 0.71$ & $-3$ dB 於 423.3 Hz \\
+        60 Hz 陷波（雙 T） & $f_0 = 60.3$ Hz，$Q \approx 5$ & 中心 58.4 Hz，衰減 16.0 dB \\
+        高通（Sallen--Key） & $f_c = 1.125$ Hz，$Q \approx 0.71$ & $-3$ dB 於 1.0 Hz \\
+        後級放大（LM358 非反相） & 增益 9.34 & 9.19 \\
+        準位平移 & $+1.67$ V & -- \\
+        \midrule
+        整體 & 增益約 1088（60.7 dB） & 約 1077 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+    \centering
+    \fbox{\parbox[c][4cm][c]{0.9\linewidth}{\centering \todo{待補：實機重錄一段 EMG（放鬆--握拳--放鬆），畫出原始訊號、濾波後訊號、包絡與 $\theta_\text{on}$／$\theta_\text{off}$。repo 中唯一的實機紀錄（11/24 健檢）有 46\% 飽和，不適合當成果圖。}}}
+    \caption{EMG 各處理階段的訊號：原始訊號、濾波後訊號，以及包絡與判斷門檻。}
+    \label{fig:ecg_emg_processing}
+\end{figure}
+
+\paragraph{眨眼偵測} 眨眼來自 BrainLink 的同一個 Fp1 訊號：眨眼時眼球與眼瞼的運動會在前額電極上造成大幅度的低頻偏移，一般視為腦波的雜訊\cite{croft2000removal}，這裡反過來把它當成輸入。訊號先經 0.5 Hz 一階高通與 10 Hz 二階低通濾波，以中位數絕對差估計背景雜訊，超過門檻且寬度在 0.03--0.5 秒之間才算一次眨眼（\texttt{src/processing/blink.py}）。開局校正分別錄「用力眨眼五次」與「自然眨眼五次」，得到兩個門檻：偵測門檻依自然眨眼設定，每個眨眼事件再標記是否超過用力眨眼的門檻。密碼鎖只接受用力眨眼，避免玩家思考時的自然眨眼誤切位數；客廳的追逐則任何眨眼都算。分成兩個門檻是因應 11/25 進度報告時發現的問題：客廳的怪物很難被眨眼觸發前進，因此把校正拆成用力眨眼（密碼鎖）與自然眨眼（怪物追擊）兩種\cite{progress2026}。
+
+\subsection{多串流架構與資料流}
+\figref{fig:data_flow} 為系統的資料流。整個訊號處理在同一個 Python 程序中完成，分成三種執行緒。
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=\linewidth]{28_data_flow.pdf}
+    \caption{系統資料流。兩個裝置各有一條讀取執行緒；Hub 執行緒處理訊號並產生事件；Bridge 執行緒以 Server-Sent Events 推送給瀏覽器中的遊戲。}
+    \label{fig:data_flow}
+\end{figure}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{EEG 串流}：BrainLink 以藍牙序列埠（57600 baud）送出 ThinkGear 封包，使用廠商提供的 BrainLinkParser SDK 解析出 512 Hz 原始腦波（以及廠商的 attention／meditation 值，未使用），放進 EEG 佇列。
+    \item \textbf{EMG 串流}：讀取執行緒解析 \texttt{0xAA} 開頭的 3 位元組封包；遇到格式錯誤時重新對齊下一個 \texttt{0xAA}，並計數丟掉的位元組，放進 EMG 佇列。
+    \item \textbf{並行處理}：每個裝置一條讀取執行緒（阻塞式讀序列埠，逾時 0.05 秒），因此兩個裝置同時讀取、互不阻塞。Hub 執行緒每 5 ms 輪詢一次：先清空 EMG 佇列（包絡 $\rightarrow$ 一般與節奏兩個握拳偵測器），再清空 EEG 佇列（眨眼偵測、每 0.5 秒一次的 LDA 狀態），產生的事件依發生時間排序。Bridge 執行緒每 4 ms 把新事件立刻推給瀏覽器，並每秒 30 次送出完整狀態（包絡、握力比例、$p_\text{focus}$、連線狀態等）。瀏覽器以 Server-Sent Events（\texttt{GET /events}）接收\cite{whatwg_sse}、以 \texttt{POST /cmd} 送出指令（例如開始校正）。每個瀏覽器分頁有自己的佇列（上限 2000 筆），某個分頁卡住只會丟掉那個分頁的訊息，不會拖慢訊號處理。選擇 SSE 而非 WebSocket，是因為資料幾乎都是電腦單向送給瀏覽器，而 SSE 只需要 Python 標準函式庫，不需額外安裝套件。
+    \item \textbf{時間同步}：Python 端的時間一律用 \texttt{time.perf\_counter}（Windows 上 \texttt{time.monotonic} 的解析度只有約 15 ms）。藍牙資料常常成批送達，若直接用到達時間當樣本時間會有數十毫秒的抖動，因此 \texttt{SampleClock} 以最近 2 秒內「到達時間 $-$ 樣本序號／取樣率」的最小值重建每一筆樣本的時間，同時追上 Arduino 時脈約 0.5\% 的漂移。事件攜帶的是「發生的時間」而不是「被偵測到的時間」；瀏覽器端用同樣的最小偏移法把 Python 時鐘換算成自己的時鐘，因此節奏關卡的拍點判斷不受傳輸快慢影響。EEG 與 EMG 沒有另外互相對齊，而是共用同一個時鐘。
+    \item \textbf{穩健性}：任一裝置 1 秒沒有資料即視為斷線，送出 \texttt{device} 事件，遊戲畫面上的訊號條顯示「off」並提示玩家檢查連線。目前序列埠斷線後\textbf{不會自動重連}，需要重新啟動程式。每一局遊戲會自動把事件、每 0.1 秒的狀態與關卡結果寫入 \texttt{data/logs/*.jsonl}，供事後分析。
+    \item \textbf{軟體與工具}：Python 3、NumPy、SciPy（濾波）、scikit-learn（只用於離線訓練）、pySerial；BrainLinkParser SDK；Arduino IDE；瀏覽器端為原生 JavaScript、CSS 3D 與 Web Audio API。
+\end{itemize}
+
+\subsection{融合與決策邏輯}
+\tabref{tab:control_mapping} 列出每一個生理訊號在遊戲中的用途與判定條件（數字皆取自程式中的常數）；\figref{fig:mapping_shots} 為對應的遊戲畫面。
+
+\begin{table}[!htb]
+    \centering
+    \caption{生理訊號與遊戲動作的對應。EEG 的 $p_\text{focus}$ 每 0.5 秒更新；EMG 包絡以 250 Hz 計算，握拳開始／結束事件即時送出；眨眼為事件式。}
+    \label{tab:control_mapping}
+    \footnotesize
+    \begin{tabularx}{\textwidth}{@{} l l X X @{}}
+        \toprule
+        \textbf{關卡} & \textbf{訊號／狀態} & \textbf{判定條件} & \textbf{遊戲動作} \\
+        \midrule
+        臥室・醒來 & EEG 專注 & 盯著紅點；專注時累積，約 3.2 秒滿，不專注時以 1/5 速度倒退 & 黑暗中浮現「握緊拳頭，戰勝恐懼」 \\
+        \addlinespace
+        臥室・開燈 & EMG 握拳 & 連續握拳 1 秒（放開即歸零） & 燈亮，之後才能走動 \\
+        \addlinespace
+        臥室・床頭櫃密碼鎖 & 眨眼 + EMG & 用力眨眼切換位數；短握一次 +1；連續握拳 1.5 秒確認 & 抽屜打開，取得綠色符紙 \\
+        \addlinespace
+        臥室・貓眼 & EEG 專注 & 盯住貓眼，約 2.4 秒滿，不專注時倒退 & 看見走廊上的黑影（劇情） \\
+        \addlinespace
+        臥室・推門 & EMG 握拳 & 看著門持續握拳約 1.25 秒；需先貼好符紙、看過貓眼 & 進入走廊 \\
+        \addlinespace
+        走廊・螢幕密碼鎖 & 眨眼 + EMG & 同床頭櫃；密碼藏在頂燈閃爍的次數 & 打開螢幕蓋子 \\
+        \addlinespace
+        走廊・節奏遊戲 & EMG 單拍／長拍 & 跟著音樂盒握拳，共 64 拍（61 單拍、3 長拍）；沒對到拍的握拳扣分，淨分 $\ge$ 0.75 過關 & 過關打開電腦桌面；失敗 3 次進入壞結局 \\
+        \addlinespace
+        客廳・進門 & 眨眼 & 眨一下（或等 2.2 秒） & 黑影散去 \\
+        \addlinespace
+        客廳・跪拜 & 眨眼（抑制） & 黑影浮在神明桌上，每眨一次眼靠近一步，眨滿 5 次被抓 & 被抓退回門口；被抓 3 次進入壞結局 \\
+        \addlinespace
+        客廳・祈禱 & EEG 放鬆 & 閉眼放鬆累積 7 秒，不放鬆時以 0.5 倍速度倒退；期間仍不能眨眼 & 擊退黑影，打開往玄關的路 \\
+        \addlinespace
+        玄關・推門 & EMG 持續握拳 & 密碼正確（綠燈）後看著門握拳 2 秒，放開以 0.5 倍速度倒退；門依進度打開 & 進入結局 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[!htb]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{04_bedroom_focus_text.jpg}
+        \caption{EEG 專注：黑暗中文字慢慢浮現}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{05_bedroom_lit_grip.jpg}
+        \caption{EMG 握拳：開燈（左上握力條）}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{09_drawer_dial.jpg}
+        \caption{眨眼 + EMG：密碼鎖}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{07_peephole_focus.jpg}
+        \caption{EEG 專注：盯住貓眼}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{12_rhythm_game.jpg}
+        \caption{EMG 節奏：單拍與長拍}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{18_parlor_monster.jpg}
+        \caption{眨眼抑制：黑影隨眨眼靠近}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{19_parlor_pray_relax.jpg}
+        \caption{EEG 放鬆：閉眼祈禱累積 7 秒}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{21_hall_push_door.jpg}
+        \caption{EMG 持續握拳：推開玄關大門}
+    \end{subfigure}
+    \caption{各訊號在遊戲中的用途（模擬模式下擷取，畫面左上角為訊號條與模擬按鍵提示）。}
+    \label{fig:mapping_shots}
+\end{figure}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{融合策略}：三種輸入大多控制各自獨立的功能，但在幾個關卡中組合使用：
+        \begin{itemize}
+            \item \textbf{互補}：密碼鎖同時使用眨眼（選位數）與握拳（加一、確認），兩種輸入各負責一個自由度，玩家不需要移動視線或手就能完成三位數輸入。
+            \item \textbf{同時約束}：客廳的祈禱要求「放鬆」與「不眨眼」同時成立。閉眼放鬆本身就會讓眨眼減少，兩個條件方向一致；而一旦睜眼眨眼，放鬆的累積也會中斷，形成緊張感。
+            \item \textbf{閘控}：生理訊號只在玩家看著相關物件、且前置條件成立時才生效（例如推門要先貼好符紙、看過貓眼；玄關要密碼正確才能推門）。腦波也只在關卡要求時才被讀取，其他時間玩家的腦波變化不影響遊戲。
+        \end{itemize}
+        我們沒有把兩種訊號合成單一決策規則，因為腦波與肌電的反應時間差了一個數量級（秒 vs.\ 數十毫秒，見\tabref{tab:latency}），合在一起會讓快速的動作被慢的訊號拖住。
+    \item \textbf{動作的執行}：遊戲是我們自己的程式，因此不需要模擬鍵盤滑鼠（如 \texttt{pynput}）。Python 送出的事件（\texttt{emg\_on}、\texttt{emg\_off}、\texttt{blink}、\texttt{eeg\_state}）與每秒 30 次的狀態，由瀏覽器端的關卡程式直接讀取判斷（\texttt{web/js/game/shared/sense.js}）。
+\end{itemize}
+
+\FloatBarrier
+\subsection{延遲預算}
+\tabref{tab:latency} 的「預估」一欄是由程式參數與濾波器特性推算的數字，\textbf{不是實測值}。目前 repo 中沒有任何實測的延遲資料；量測工具已經寫好（\texttt{firmware/bt\_latency\_test} 搭配 \texttt{src.tools.latency\_test} 量藍牙來回時間），將在接上硬體時補測。
+
+\begin{table}[!htb]
+    \centering
+    \caption{系統各階段的延遲。預估值的推算方式見表下說明。}
+    \label{tab:latency}
+    \small
+    \begin{tabularx}{\textwidth}{@{} X l l @{}}
+        \toprule
+        \textbf{階段} & \textbf{預估 (ms)} & \textbf{實測 (ms)} \\
+        \midrule
+        EEG 視窗填滿與分類（狀態改變到 $p_\text{focus}$ 越過門檻） & 約 2000--4500 & \todo{待測} \\
+        \addlinespace
+        EMG 取樣與藍牙傳輸 & 約 5--55 & \todo{待測} \\
+        \addlinespace
+        EMG 處理與門檻判斷 & 約 40--60 & \todo{待測} \\
+        \addlinespace
+        眨眼偵測（眨眼結束後送出事件） & 約 100--500 & \todo{待測} \\
+        \addlinespace
+        融合與決策（Hub 與 Bridge 輪詢） & $\le$ 10 & \todo{待測} \\
+        \addlinespace
+        遊戲反應與畫面更新（本機 SSE、60 Hz 畫面） & 約 17--20 & \todo{待測} \\
+        \midrule
+        \textbf{端到端：握拳 $\rightarrow$ 畫面} & 約 70--150 & \todo{待測} \\
+        \textbf{端到端：腦波狀態改變 $\rightarrow$ 判定成立} & 約 2000--4500 & \todo{待測} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+預估值的依據：
+\begin{itemize}[leftmargin=*]
+    \item \textbf{EEG}：每 0.5 秒以最近 4 秒計算一次，狀態改變後大約要等視窗中有一半以上是新狀態，$p_\text{focus}$ 才會越過門檻，即約 2 秒加上最多 0.5 秒的更新間隔；若新狀態較不明顯，則可能接近整個視窗長度。遊戲的累積計量（例如專注 3.2 秒、祈禱 7 秒）是刻意設計的時間，不計入此表。
+    \item \textbf{EMG 傳輸}：取樣間隔 4 ms，9600 baud 下一筆 3 位元組的傳輸時間約 3.1 ms；但 11/24 的健檢量到資料最長間隔 51 ms，表示 HC-05 會把資料暫存後成批送出。
+    \item \textbf{EMG 處理}：6 Hz 二階 Butterworth 低通在低頻的群延遲約 38 ms；對階躍輸入，包絡達到最終值的 20\% 與 50\% 分別需要約 20 ms 與 40 ms，再加上「維持 0.02 秒才算開始」。實際肌肉出力是逐漸上升的，因此真實延遲還取決於玩家用力的速度。
+    \item \textbf{眨眼}：偵測器要等訊號回落、確認寬度在 0.03--0.5 秒之間才送出事件，所以延遲主要由眨眼本身的長度決定；10 Hz 低通的群延遲約 23 ms。
+    \item \textbf{融合與畫面}：Hub 每 5 ms、Bridge 每 4 ms 輪詢一次；瀏覽器在下一個畫面（60 Hz 約 16.7 ms）更新。
+\end{itemize}
+
+\FloatBarrier
+\subsection{結果}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Demo 影片}：操作流程與遊玩成果的影片：\todo{Demo 影片網址（YouTube）稍後補上}
+    \item \textbf{功能完成度}：四個房間、開局校正與三種結局都已完成，可以從標題畫面一路玩到結局（\figref{fig:endings}）。在模擬模式下，所有訊號題型都經過完整的 Python 處理流程驗證。
+    \item \textbf{量化評估}：\todo{待補：實機遊玩的量化結果。}目前 \texttt{data/logs/} 中的 11 份遊戲紀錄全部是模擬模式，\textbf{還沒有任何一次接上真實硬體完整遊玩的紀錄}，因此本版草稿不報告線上表現。預計補測的項目為：受試人數與每人遊玩次數；每個生理訊號關卡的通過率與完成時間；校正得到的估計準確度與個人門檻；放鬆時每分鐘誤觸發握拳的次數；節奏遊戲的拍點命中率與時間誤差；以及與鍵盤模擬操作的比較。遊戲會自動寫下紀錄，可直接用 \texttt{src/tools/log\_summary.py} 統計。
+    \item \textbf{初步實機測試}：11/18 一位組員以實機完成開局校正，進度簡報記錄的結果為：閉眼放鬆時平均 $p_\text{focus}$ 0.02（1\% 的視窗判為專注）、注視專注時 0.94（94\%）、睜眼放空時 1.00（100\%）\cite{progress2026}。這份校正檔沒有保存在 repo 中，只能視為初步觀察。\todo{若找得到原始校正檔請補上，找不到則考慮刪除此項。}
+\end{itemize}
+
+\begin{figure}[!htb]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{22_ending_good.jpg}
+        \caption{好結局}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{23_ending_bad.jpg}
+        \caption{壞結局：醒回臥室，進入下一次輪迴}
+    \end{subfigure}
+    \caption{結局畫面（模擬模式下擷取）。}
+    \label{fig:endings}
+\end{figure}
+
+\subsection{討論}\label{sec:discussion}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{離線準確度到即時控制}：
+        \begin{itemize}[leftmargin=*]
+            \item 離線的單一視窗準確度約 74--78\%，代表每 0.5 秒的判斷仍有約四分之一是錯的。如果遊戲要求「連續判對」，玩家幾乎不可能過關；因此我們把腦波關卡都設計成累積／衰退計量，只要「判對的時間明顯多於判錯的時間」就能前進。這也是為什麼專注題（放鬆 recall 較高、專注 recall 較低）的倒退速度設得比前進慢很多。
+            \item 11/18 的初步測試顯示了離線評估看不到的問題：課程資料集的「放鬆」是閉眼、「專注」是睜眼注視，分類器學到的有一部分其實是「閉眼／睜眼」。玩家只要睜著眼放空，$p_\text{focus}$ 也會很高，專注題就等於只要睜眼就能過。我們的處理是：(1) 在校正中加入「睜眼放空」，用它和專注段的中點作為個人專注門檻；(2) 若放空與專注分不開就發出警告；(3) 關卡設計上更依賴可靠的那一側，例如客廳的祈禱要求閉眼放鬆。要真正分辨「專注」與「睜眼放空」，需要在睜眼條件下錄兩類的訓練資料，課程資料集沒有，是未來需要補的部分。
+            \item 從訊號特性來看，肌電比腦波適合做即時控制：握拳時包絡的變化幅度大、處理延遲預估在百毫秒以內，玩家也能直接從握力條看到回饋。但肌電的可靠度高度依賴硬體狀態（見下方的挑戰），實機上的誤觸發率仍待量測。
+        \end{itemize}
+    \item \textbf{使用者體驗}：\todo{待補：實機試玩者的回饋（是否直覺、難度、恐怖感、疲勞）。}進度報告時的模擬試玩發現，玩家需要先熟悉操作才能體驗遊戲，因此加入了開局校正；校正本身也是讓玩家練習每種動作的機會\cite{progress2026}。
+    \item \textbf{即時系統因素}：
+        \begin{itemize}[leftmargin=*]
+            \item \textbf{延遲}：腦波約 2--4.5 秒的延遲是 4 秒視窗的必然結果，所以腦波只用在凝視、祈禱這類本來就需要持續的任務；需要即時反應的節奏遊戲完全交給肌電。11/25 進度報告時發現節奏遊戲有誤觸與延遲的問題\cite{progress2026}，之後把每一拍的判定窗改成「早的收緊為 0.7 倍、晚的放寬為 1.3 倍」（但不與下一拍重疊），並對實機的握拳事件固定補償 30 ms 的偵測延遲（依模擬時量到的包絡偵測延遲約 20--30 ms 設定）。
+            \item \textbf{訊號之間的干擾}：Fp1 位於前額，用力握拳時常伴隨咬牙、皺眉或眨眼，這些肌電與眼動都會進入腦波訊號。我們的處理是：密碼鎖只接受「用力眨眼」，並以校正區分自然眨眼與用力眨眼；腦波只在需要時讀取，而需要腦波的關卡不會同時要求握拳。\todo{待補：實機上握拳是否造成誤判眨眼或 $p_\text{focus}$ 偏移的觀察。}
+            \item \textbf{線上 vs.\ 離線}：\todo{待補：實機遊玩時的 $p_\text{focus}$ 分布與校正時估計準確度的比較。}
+        \end{itemize}
+    \item \textbf{限制與挑戰}：
+        \begin{itemize}[leftmargin=*]
+            \item \textbf{EMG 飽和與市電干擾}：11/24 的硬體健檢中，取樣率與掉包都正常，但有 46\% 的取樣點碰到 ADC 上下限，60 Hz 成分約占 20 Hz 以上能量的 95\%，判定為失敗。實驗二已指出 AD620 在 $\pm$5 V 下的輸出擺幅有限，且前級放大位於高通之前，電極的直流偏移超過約 33 mV 就會飽和\cite{exp2report}。進度報告也記錄到 Arduino 受電源線干擾，改為操作時筆電接上電源、校正前先做放鬆與用力健檢\cite{progress2026}。
+            \item \textbf{取樣率}：9600 baud 限制了 EMG 取樣率只能到 250 Hz，高於 125 Hz 的成分會混疊。
+            \item \textbf{個體差異}：離線結果中有 3 位受試者即使經過個人化仍低於 0.60。校正時若估計準確度低於 0.65 會提出警告，但目前遊戲關卡還沒有依此自動調整難度，這類玩家可能很難通過腦波關卡。
+            \item \textbf{穩健性}：序列埠斷線後不會自動重連；BrainLink 的乾電極在玩家轉頭、移動時接觸會變差。
+            \item \textbf{評估不足}：目前缺少實機遊玩的量化資料與延遲實測（\todo{補測後更新此段}）。
+        \end{itemize}
+    \item \textbf{可能的改進}：見\secref{sec:conclusion}的未來展望。
+\end{itemize}

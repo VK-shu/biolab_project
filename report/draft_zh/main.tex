@@ -1,0 +1,58 @@
+%!TeX program = xelatex
+\documentclass[a4paper, 12pt]{article}
+\usepackage{BMEReport}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{placeins}
+
+% --------------------------------------------------
+% 中文排版的小調整（不改動 BMEReport.sty）
+\linespread{1.25}
+\setCJKsansfont{BiauKai}[Path=./fonts/Chinese/, Extension=.ttf, BoldFont=Kaiti-Black]
+\setCJKmonofont{BiauKai}[Path=./fonts/Chinese/, Extension=.ttf, BoldFont=Kaiti-Black]
+\renewcommand{\figurename}{圖}
+\renewcommand{\tablename}{表}
+\renewcommand{\refname}{參考文獻}
+\renewcommand{\appendixname}{附錄}
+\renewcommand{\appendixtocname}{附錄}
+\renewcommand{\appendixpagename}{附錄}
+\captionsetup{labelsep=quad, font=small}
+\captionsetup[sub]{font=small}
+\graphicspath{{figures/}}
+\newcommand{\figref}[1]{圖~\ref{#1}}
+\newcommand{\tabref}[1]{表~\ref{#1}}
+\newcommand{\secref}[1]{第~\ref{#1}~節}
+
+% --------------------------------------------------
+% Set the title, group number, authors, and date
+\title{異變之家：以腦波與肌電控制的互動式密室逃脫}
+\setgroup{Group 5}
+\setauthors{
+    B12901057 & 楊程亘 \\
+    B12901059 & 陳裕穎 \\
+    B12901069 & 段奕鳴 \\
+}
+\setdate{2026 年 12 月}
+% --------------------------------------------------
+\begin{document}
+
+\maketitle
+
+\input{contents/00_abstract}
+\input{contents/01_introduction}
+\input{contents/02_classification}
+\input{contents/03_integration}
+\input{contents/04_conclusion}
+\input{contents/05_teamwork}
+
+% References
+\bibliographystyle{ieeetr}
+\bibliography{back/references}
+
+% Appendices
+\begin{appendices}
+\input{back/appendix01}
+\input{back/appendix02}
+\end{appendices}
+
+\end{document}

@@ -1,0 +1,52 @@
+%!TeX program = xelatex
+\documentclass[a4paper, 12pt]{article}
+\usepackage{BMEReport}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{placeins}
+
+% --------------------------------------------------
+% Small additions (BMEReport.sty is unchanged)
+\setCJKsansfont{BiauKai}[Path=./fonts/Chinese/, Extension=.ttf, BoldFont=Kaiti-Black]
+\setCJKmonofont{BiauKai}[Path=./fonts/Chinese/, Extension=.ttf, BoldFont=Kaiti-Black]
+\captionsetup{font=small}
+\captionsetup[sub]{font=small}
+\setlength{\emergencystretch}{3em}  % let long code paths move to the next line instead of overflowing
+\graphicspath{{figures/}}
+\newcommand{\figref}[1]{Fig.~\ref{#1}}
+\newcommand{\tabref}[1]{Table~\ref{#1}}
+\newcommand{\secref}[1]{Section~\ref{#1}}
+
+% --------------------------------------------------
+% Set the title, group number, authors, and date
+\title{異變之家: A Horror Escape Room Game Controlled by EEG and EMG}
+\setgroup{Group 5}
+\setauthors{
+    B12901057 & 楊程亘 \\
+    B12901059 & 陳裕穎 \\
+    B12901069 & 段奕鳴 \\
+}
+\setdate{December 2026}
+% --------------------------------------------------
+\begin{document}
+
+\maketitle
+
+\input{contents/00_abstract}
+\input{contents/01_introduction}
+\input{contents/02_classification}
+\input{contents/03_integration}
+\input{contents/04_conclusion}
+\input{contents/05_teamwork}
+
+% References
+\bibliographystyle{ieeetr}
+\bibliography{back/references}
+
+% Appendices
+\begin{appendices}
+\input{back/appendix01}
+\input{back/appendix02}
+\end{appendices}
+
+\end{document}

@@ -1,0 +1,285 @@
+\section{System Integration and Application}\label{sec:application}
+異變之家 is a first-person horror escape room game that runs in a web browser. The player has come home and found that their parents have fallen for a mysterious cult: the house is full of symbols and candles, and there are strange new house rules. Waking up in the middle of the night, the player finds the bedroom pitch dark and the door sealed with a paper talisman, and has to escape through four rooms: bedroom, corridor, living room and entrance hall. The key actions in the game are driven by three biosignal inputs: the EEG state (relax or focus) from \secref{sec:eeg}, blinks detected in the same Fp1 signal, and EMG (fist clenching) measured with our Exp2 circuit.
+
+\subsection{Application Concept and Design Goals}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Application platform}: the game is written in HTML, CSS 3D transforms and JavaScript (ES modules), with sound from the Web Audio API, without a game engine or front-end framework. Signal processing runs in one Python process that serves both the web page and the signal stream (\texttt{uv run python -m src.hub.web}). We chose a web page over an engine such as Unity so that team members could test the game without installing anything, and so that the Python signal processing could be reused directly. The game interface and story text are in Chinese.
+    \item \textbf{User interaction}: the player moves with W/A/S/D or the arrow keys, looks around with the mouse and searches the rooms for objects and clues; Q interacts with an object and E opens the bag. All on-screen buttons are operated with the keyboard (C and D to move left and right, Q to press), so that a player wearing electrodes does not have to switch to mouse clicks. Ordinary puzzle actions (finding objects, reading clues, working out codes) use keyboard and mouse, but the key actions ``see'', ``open'', ``push'' and ``hide'' have to be done with biosignals (\tabref{tab:control_mapping}).
+    \item \textbf{Level flow}: bedroom (focus in the dark to make text appear, clench to switch on the light, turn a combination lock with blinks and grips, focus through the door's peephole, clench to push the door) $\rightarrow$ corridor (clench in time with a music box) $\rightarrow$ living room (kneel without blinking, then close the eyes and relax in prayer to drive away a shadow) $\rightarrow$ entrance hall (enter a code from the collected clues and clench to push open the front door). The game has three kinds of endings. Failing too often leads to a bad ending in which the player wakes up in the bedroom again (a time loop that keeps the clues already found); entering the first code lets the player escape alone (normal ending); collecting the family photo fragments, baking them to reveal the clue on the back and entering the second code leads to the good ending.
+    \item \textbf{Design goals}:
+        \begin{enumerate}
+            \item \textbf{The meaning of a signal matches the action in the story}: you see clearly only when you concentrate, a door opens only when you push hard, closing your eyes in prayer calms things down, and you are safe only if you dare not blink. Players do not have to memorize a mapping; they know what to do by intuition.
+            \item \textbf{Tasks are assigned by the reaction speed of each signal}: the EEG classifier needs a 4~s window, so it is only used for tasks that naturally last a while (staring, praying) and is shown as an accumulating meter. Discrete actions that need an immediate response (light switch, confirming a code, rhythm beats, blinks) are given to EMG and blinks.
+            \item \textbf{A misclassification never blocks the game}: progress accumulates and decays, so an error only moves a progress bar back a little; failure leads into the time loop of a bad ending rather than ending the game, and found clues are kept.
+            \item \textbf{Personalization}: a calibration at the start builds personal thresholds and models for each player (\figref{fig:calibration}); parts that are not calibrated use default values.
+            \item \textbf{Development and demonstration without hardware}: in simulation mode (\texttt{--sim}) the keyboard generates synthetic EMG, EEG and blink signals that \textbf{go through the complete Python processing pipeline}, so the game logic and the signal processing could be developed and tested separately. All game screenshots in this report were captured in simulation mode.
+        \end{enumerate}
+\end{itemize}
+
+\begin{figure}[!htb]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{01_title.jpg}
+        \caption{Title screen}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{02_prologue_rules.jpg}
+        \caption{The ``new house rules'' in the prologue}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{10_corridor.jpg}
+        \caption{Corridor}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{16_parlor.jpg}
+        \caption{Living room with the family altar}
+    \end{subfigure}
+    \caption{Game screens (captured in simulation mode). The three house rules hint at the levels that are later solved by focusing, clenching and relaxing.}
+    \label{fig:game_overview}
+\end{figure}
+
+\subsection{EMG Signal Acquisition and Processing}\label{sec:emg}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Analog front end}: we use the EMG circuit from Exp2: an AD620 instrumentation amplifier \cite{ad620}, a low-pass filter, a 60~Hz notch, a high-pass filter, a post-amplifier and a level shifter (all op-amps are LM358 \cite{lm358}), supplied with $\pm$5~V, with the output connected directly to the Arduino input A0. \tabref{tab:emg_frontend} lists the designed and measured values of each stage from Exp2. The EMG version is the ECG circuit with the two capacitors of the low-pass filter reduced by a factor of ten, which raises its cutoff from 41.68~Hz to 416.8~Hz; the high-pass stays at 1.125~Hz, so the overall passband is about 1.1--417~Hz.
+    \item \textbf{Electrode placement}: we follow the EMG electrode placement used in Exp1. Three surface electrodes are attached to the anterior (palm-side) forearm, over the finger flexor muscles that contract when the fist is clenched: VIN$-$ on the proximal forearm just below the elbow, VIN$+$ on the distal half of the forearm, and the ground electrode near the wrist, where there is little muscle activity. The two measuring electrodes lie along the forearm, so the differential input picks up the activity of the flexors between them.
+    \item \textbf{Modifications since Exp2}: none. The project uses the EMG circuit of Exp2 without changes; the improvements suggested in Exp2 (lower pre-amplifier gain, a high-pass cutoff of about 10~Hz, a protection resistor and diode at A0) were not made and are listed as future work (\secref{sec:conclusion}).
+    \item \textbf{Digitization and transmission}: the 10-bit ADC of the Arduino UNO is sampled every 4000~$\mu$s (250~Hz) timed with \texttt{micros()}, and each reading is sent as three bytes \texttt{[0xAA][high][low]} through the HC-05 (Bluetooth Classic SPP, 9600 baud) (\texttt{firmware/emg\_stream}). This is 750 bytes/s, about 78\% of the effective capacity of 9600 baud (about 960 bytes/s), so the sampling rate cannot be raised further. A 20~s recording with our hardware check tool \texttt{src.tools.bringup} on 11/24 gave a sampling rate of 250.0~Hz, 0 dropped bytes and a longest gap without data of 51~ms.
+    \item \textbf{Digital signal processing} (\texttt{src/processing/emg.py}; all filters are causal and process the stream block by block while keeping their state):
+        \begin{enumerate}
+            \item Second-order Butterworth high-pass at 20~Hz: removes DC offset, baseline drift and slow movement artifacts (the hardware high-pass is only 1.1~Hz).
+            \item 60~Hz IIR notch ($Q=10$): removes power-line interference.
+            \item Full-wave rectification (absolute value).
+            \item Second-order Butterworth low-pass at 6~Hz: gives the EMG envelope \cite{deluca1997use}.
+        \end{enumerate}
+        Because the sampling rate is only 250~Hz, EMG components above 125~Hz are aliased and the sampled waveform does not represent the true EMG waveform, as we already noted in Exp2. The envelope still shows whether and how strongly the muscle contracts, which is sufficient for detecting a grip.
+    \item \textbf{Threshold and event detection}: the calibration asks the player to ``relax the arm for 5~s'' and ``clench as hard as possible for 5~s''. The baseline is the median of the envelope during rest, the noise is estimated from the median absolute deviation ($\sigma = 1.4826\,\mathrm{MAD}$), and the maximum voluntary contraction (MVC) is the 75th percentile of the envelope during the grip (robust to letting go halfway). The envelope is converted into a grip level from 0 to 1, and a grip is detected with hysteresis:
+        \[
+            \theta_\text{on} = \mathrm{clip}\!\left(\frac{8\sigma}{\text{MVC}-\text{baseline}},\ 0.20,\ 0.50\right),\qquad
+            \theta_\text{off} = 0.6\,\theta_\text{on}.
+        \]
+        A grip starts when the level stays above $\theta_\text{on}$ for 0.02~s and ends when it stays below $\theta_\text{off}$ for 0.06~s, which prevents chattering around the threshold. After calibration the rest segment is also checked for falsely detected grips. The rhythm level uses a second detector without hysteresis ($\theta_\text{off}=\theta_\text{on}$); otherwise two beats without full relaxation between them would merge into one grip.
+\end{itemize}
+
+\begin{table}[!htb]
+    \centering
+    \caption{Designed and measured values of each stage of the EMG analog front end, from Exp2.}
+    \label{tab:emg_frontend}
+    \small
+    \begin{tabular}{@{} l l l @{}}
+        \toprule
+        \textbf{Stage} & \textbf{Design} & \textbf{Measured in Exp2} \\
+        \midrule
+        Pre-amplifier (AD620, $R_G=427.8\,\Omega$) & gain 116.5 & 117.2 \\
+        Low-pass (Sallen--Key, EMG version) & $f_c = 416.8$~Hz, $Q \approx 0.71$ & $-3$~dB at 423.3~Hz \\
+        60~Hz notch (twin-T) & $f_0 = 60.3$~Hz, $Q \approx 5$ & center 58.4~Hz, $-16.0$~dB \\
+        High-pass (Sallen--Key) & $f_c = 1.125$~Hz, $Q \approx 0.71$ & $-3$~dB at 1.0~Hz \\
+        Post-amplifier (LM358, non-inverting) & gain 9.34 & 9.19 \\
+        Level shifter & $+1.67$~V & -- \\
+        \midrule
+        Overall & gain $\approx$ 1088 (60.7~dB) & $\approx$ 1077 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+    \centering
+    \fbox{\parbox[c][4cm][c]{0.9\linewidth}{\centering \todo{To be added: record a new EMG segment with the real hardware (rest--grip--rest) and plot the raw signal, the filtered signal, and the envelope with $\theta_\text{on}$ and $\theta_\text{off}$. The only real recording in the repository (hardware check on 11/24) is 46\% saturated and not suitable as a result figure.}}}
+    \caption{EMG signal at each processing stage: raw signal, filtered signal, and envelope with the detection thresholds.}
+    \label{fig:ecg_emg_processing}
+\end{figure}
+
+\paragraph{Blink detection} Blinks come from the same Fp1 signal of the BrainLink. Eye and eyelid movements during a blink cause a large low-frequency deflection at frontal electrodes, which is normally treated as an artifact in EEG \cite{croft2000removal}; here we use it as an input. The signal is filtered with a first-order 0.5~Hz high-pass and a second-order 10~Hz low-pass, the background noise is estimated with the median absolute deviation, and a blink is counted when the signal exceeds the threshold with a width of 0.03--0.5~s (\texttt{src/processing/blink.py}). The calibration records ``five deliberate blinks'' and ``five natural blinks'' and gives two thresholds: the detection threshold is set from the natural blinks, and each blink event is marked as deliberate if it also exceeds the deliberate-blink threshold. The combination lock only accepts deliberate blinks, so that natural blinks while the player is thinking do not move the cursor; in the living-room chase every blink counts. The two thresholds address a problem found at the progress report on 11/25: the monster in the living room rarely advanced on blinks, so the calibration was split into deliberate blinks (lock) and natural blinks (chase).
+
+\subsection{Multi-stream Architecture and Data Flow}
+\figref{fig:data_flow} shows the data flow. All signal processing runs in one Python process with three kinds of threads.
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=\linewidth]{28_data_flow.pdf}
+    \caption{Data flow of the integrated system. Each device has its own reader thread; the hub thread processes the signals and creates events; the bridge thread pushes them to the game in the browser with Server-Sent Events.}
+    \label{fig:data_flow}
+\end{figure}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{EEG stream}: the BrainLink sends ThinkGear packets over a Bluetooth serial port (57600 baud). The vendor's BrainLinkParser SDK extracts the 512~Hz raw EEG (and the vendor's attention and meditation values, which are not used), which goes into the EEG queue.
+    \item \textbf{EMG stream}: the reader thread parses the 3-byte packets that start with \texttt{0xAA}. On a malformed packet it resynchronizes on the next \texttt{0xAA} and counts the discarded bytes. Samples go into the EMG queue.
+    \item \textbf{Concurrency}: each device has its own reader thread (blocking serial reads with a 0.05~s timeout), so both devices are read at the same time and neither blocks the other. The hub thread polls every 5~ms: it first empties the EMG queue (envelope $\rightarrow$ normal and rhythm grip detectors), then the EEG queue (blink detection and the LDA state every 0.5~s), and sorts the resulting events by time. The bridge thread pushes new events to the browser every 4~ms and sends the full state (envelope, grip level, $p_\text{focus}$, connection status, etc.) 30 times per second. The browser receives them with Server-Sent Events (\texttt{GET /events}) \cite{whatwg_sse} and sends commands (e.g.\ start calibration) with \texttt{POST /cmd}. Each browser tab has its own queue (up to 2000 messages); a stalled tab only loses its own messages and does not slow down the signal processing. We chose SSE over WebSocket because the data flow is almost entirely one-way, from the PC to the browser, and SSE only needs the Python standard library.
+    \item \textbf{Synchronization}: all times on the Python side come from \texttt{time.perf\_counter} (\texttt{time.monotonic} has a resolution of only about 15~ms on Windows). Bluetooth data often arrive in batches, and using the arrival time as the sample time would add tens of milliseconds of jitter. \texttt{SampleClock} therefore reconstructs the time of each sample from the minimum of ``arrival time $-$ sample index / sampling rate'' over the last 2~s, which also follows a drift of the Arduino clock of about 0.5\%. Events carry the time at which they happened, not the time at which they were detected. The browser converts Python times into its own clock with the same minimum-offset method, so the beat judgement in the rhythm level does not depend on transmission delays. EEG and EMG are not aligned with each other separately; they share the same clock.
+    \item \textbf{Robustness}: a device that sends no data for 1~s is considered disconnected. A \texttt{device} event is sent, the signal bar in the game shows ``off'' and the player is asked to check the connection. Currently \textbf{there is no automatic reconnection}; the program has to be restarted after a serial port drops. Every session automatically writes the events, the state every 0.1~s and the level results to \texttt{data/logs/*.jsonl} for later analysis.
+    \item \textbf{Software and tools}: Python 3, NumPy, SciPy (filters), scikit-learn (offline training only), pySerial; BrainLinkParser SDK; Arduino IDE; in the browser, plain JavaScript, CSS 3D and the Web Audio API.
+\end{itemize}
+
+\subsection{Fusion and Decision Logic}
+\tabref{tab:control_mapping} lists how each biosignal is used in the game and the condition for each action (all numbers are constants from the code); \figref{fig:mapping_shots} shows the corresponding game screens.
+
+\begin{table}[!htb]
+    \centering
+    \caption{Mapping from detected biosignal states to game actions. The EEG $p_\text{focus}$ is updated every 0.5~s; the EMG envelope is computed at 250~Hz and grip start/end events are sent immediately; blinks are events.}
+    \label{tab:control_mapping}
+    \footnotesize
+    \begin{tabularx}{\textwidth}{@{} l l X X @{}}
+        \toprule
+        \textbf{Level} & \textbf{Signal / State} & \textbf{Condition} & \textbf{Action} \\
+        \midrule
+        Bedroom: waking up & EEG focus & Stare at a red dot; focus accumulates, full after about 3.2~s, falls back at 1/5 of the rate when not focused & Text appears in the dark: ``Clench your fist, defeat your fear'' \\
+        \addlinespace
+        Bedroom: light & EMG grip & Grip for 1~s continuously (reset on release) & Light on; only then can the player walk \\
+        \addlinespace
+        Bedroom: drawer lock & Blink + EMG & Deliberate blink moves to the next digit; short grip adds 1; grip for 1.5~s confirms & Drawer opens; green talisman \\
+        \addlinespace
+        Bedroom: peephole & EEG focus & Stare into the peephole; full after about 2.4~s, falls back when not focused & See the shadow in the corridor (story) \\
+        \addlinespace
+        Bedroom: door & EMG grip & Grip for about 1.25~s while looking at the door; talisman attached and peephole seen first & Enter the corridor \\
+        \addlinespace
+        Corridor: screen lock & Blink + EMG & As the drawer lock; the code is hidden in the flashes of the ceiling light & Screen lid opens \\
+        \addlinespace
+        Corridor: rhythm game & EMG tap / hold & Grip in time with a music box, 64 cues (61 taps, 3 holds); grips off the beat cost points; pass with net score $\ge$ 0.75 & Pass: computer desktop opens; 3 failures: bad ending \\
+        \addlinespace
+        Living room: entering & Blink & Blink once (or wait 2.2~s) & The shadow vanishes \\
+        \addlinespace
+        Living room: kneeling & Blink (suppress) & The shadow above the altar comes one step closer with every blink; caught after 5 blinks & Caught: back to the door; caught 3 times: bad ending \\
+        \addlinespace
+        Living room: prayer & EEG relax & Eyes closed, relaxation accumulates to 7~s, falls back at 0.5 times the rate when not relaxed; still no blinking & The shadow is driven away; path to the hall opens \\
+        \addlinespace
+        Hall: front door & EMG sustained grip & After the correct code (green light), grip for 2~s while looking at the door, falls back at 0.5 times the rate on release; the door opens with the progress & Ending \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[!htb]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{04_bedroom_focus_text.jpg}
+        \caption{EEG focus: text slowly appears in the dark}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{05_bedroom_lit_grip.jpg}
+        \caption{EMG grip: light on (grip bar at top left)}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{09_drawer_dial.jpg}
+        \caption{Blink + EMG: combination lock}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{07_peephole_focus.jpg}
+        \caption{EEG focus: staring into the peephole}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{12_rhythm_game.jpg}
+        \caption{EMG rhythm: taps and holds}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{18_parlor_monster.jpg}
+        \caption{Blink suppression: the shadow moves closer}
+    \end{subfigure}\\[0.5em]
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{19_parlor_pray_relax.jpg}
+        \caption{EEG relax: eyes-closed prayer, 7~s}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{21_hall_push_door.jpg}
+        \caption{EMG sustained grip: pushing the front door}
+    \end{subfigure}
+    \caption{How each signal is used in the game (captured in simulation mode; the signal bars and the simulation key hints are at the top left).}
+    \label{fig:mapping_shots}
+\end{figure}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Fusion strategy}: the three inputs mostly control separate functions, but some levels combine them:
+        \begin{itemize}
+            \item \textbf{Complementary}: the combination lock uses blinks (select the digit) and grips (add one, confirm). Each input controls one degree of freedom, so the player can enter three digits without moving their gaze or hands.
+            \item \textbf{Joint constraint}: the prayer in the living room requires ``relax'' and ``no blinking'' at the same time. Closing the eyes and relaxing naturally reduces blinking, so the two conditions point the same way; opening the eyes to blink also interrupts the relaxation, which adds tension.
+            \item \textbf{Gating}: a biosignal only takes effect when the player is looking at the relevant object and the preconditions are met (e.g.\ the door can only be pushed after the talisman is attached and the peephole has been used; the front door only after the correct code). The EEG is also only read when a level asks for it; at other times the player's EEG does not affect the game.
+        \end{itemize}
+        We did not combine the two signal types into a single decision rule, because their reaction times differ by an order of magnitude (seconds vs.\ tens of milliseconds, \tabref{tab:latency}); combining them would make fast actions wait for the slow signal.
+    \item \textbf{Action execution}: the game is our own program, so no keyboard or mouse emulation (e.g.\ \texttt{pynput}) is needed. The events sent by Python (\texttt{emg\_on}, \texttt{emg\_off}, \texttt{blink}, \texttt{eeg\_state}) and the state sent 30 times per second are read directly by the level code in the browser (\texttt{web/js/game/shared/sense.js}).
+\end{itemize}
+
+\FloatBarrier
+\subsection{Latency Budget}
+The ``expected'' column of \tabref{tab:latency} is computed from program parameters and filter characteristics; \textbf{these are not measurements}. There are no latency measurements in the repository yet. The measurement tools are ready (\texttt{firmware/bt\_latency\_test} with \texttt{src.tools.latency\_test} measures the Bluetooth round-trip time) and will be run with the hardware.
+
+\begin{table}[!htb]
+    \centering
+    \caption{Latency budget of the integrated system. The basis of the expected values is explained below the table.}
+    \label{tab:latency}
+    \small
+    \begin{tabularx}{\textwidth}{@{} X l l @{}}
+        \toprule
+        \textbf{Stage} & \textbf{Expected (ms)} & \textbf{Measured (ms)} \\
+        \midrule
+        EEG window filling and classification (state change until $p_\text{focus}$ crosses the threshold) & $\approx$ 2000--4500 & \todo{TBD} \\
+        \addlinespace
+        EMG acquisition and Bluetooth transmission & $\approx$ 5--55 & \todo{TBD} \\
+        \addlinespace
+        EMG processing and threshold detection & $\approx$ 40--60 & \todo{TBD} \\
+        \addlinespace
+        Blink detection (event sent after the blink ends) & $\approx$ 100--500 & \todo{TBD} \\
+        \addlinespace
+        Fusion and decision (hub and bridge polling) & $\le$ 10 & \todo{TBD} \\
+        \addlinespace
+        Application response and feedback (local SSE, 60~Hz display) & $\approx$ 17--20 & \todo{TBD} \\
+        \midrule
+        \textbf{End-to-end: grip $\rightarrow$ screen} & $\approx$ 70--150 & \todo{TBD} \\
+        \textbf{End-to-end: EEG state change $\rightarrow$ condition met} & $\approx$ 2000--4500 & \todo{TBD} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Basis of the expected values:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{EEG}: $p_\text{focus}$ is computed from the last 4~s every 0.5~s. After a change of state, roughly half of the window has to contain the new state before $p_\text{focus}$ crosses the threshold, i.e.\ about 2~s plus up to 0.5~s of update interval; if the new state is less distinct it can take close to the full window. The accumulation meters of the game (e.g.\ 3.2~s for focus, 7~s for prayer) are deliberate game design and are not included in the table.
+    \item \textbf{EMG transmission}: the sampling interval is 4~ms, and one 3-byte packet takes about 3.1~ms at 9600 baud; however, the hardware check on 11/24 measured a longest gap of 51~ms between arriving data, which shows that the HC-05 buffers data and sends them in batches.
+    \item \textbf{EMG processing}: the group delay of the 6~Hz second-order Butterworth low-pass is about 38~ms at low frequencies; for a step input the envelope reaches 20\% and 50\% of its final value after about 20~ms and 40~ms, plus the 0.02~s minimum duration for a grip to start. A real muscle contraction rises gradually, so the actual delay also depends on how fast the player clenches.
+    \item \textbf{Blinks}: the detector sends the event only after the signal has fallen back and the width has been checked (0.03--0.5~s), so the delay is dominated by the duration of the blink itself; the group delay of the 10~Hz low-pass is about 23~ms.
+    \item \textbf{Fusion and display}: the hub polls every 5~ms and the bridge every 4~ms; the browser updates on the next frame (about 16.7~ms at 60~Hz).
+\end{itemize}
+
+\FloatBarrier
+\subsection{Results}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Demonstration video}: a video showing the operating procedure and the results of the game is available at: \todo{Demo video URL (YouTube) to be added}
+    \item \textbf{Completeness}: the four rooms, the calibration and all three kinds of endings are finished, and the game can be played from the title screen to an ending (\figref{fig:endings}). In simulation mode, every signal-based puzzle has been tested through the complete Python processing pipeline.
+    \item \textbf{Quantitative evaluation}: \todo{To be added: quantitative results of play sessions with the real hardware.} All 11 session logs currently in \texttt{data/logs/} were recorded in simulation mode; \textbf{there is not yet a single complete play session with the real hardware}, so this draft does not report online performance. We plan to report: the number of players and sessions per player; the pass rate and completion time of each biosignal level; the estimated accuracy and personal thresholds from calibration; false grip detections per minute during rest; the hit rate and timing error in the rhythm game; and a comparison with keyboard (simulated) control. The game writes the logs automatically, and \texttt{src/tools/log\_summary.py} computes these statistics.
+    \item \textbf{Preliminary hardware test}: on 11/18 one team member completed the calibration with the real hardware. The progress report records a mean $p_\text{focus}$ of 0.02 with eyes closed and relaxed (1\% of windows classified as focus), 0.94 while focusing on a dot (94\%), and 1.00 with eyes open and mind wandering (100\%). The calibration file is not stored in the repository, so this can only be taken as a preliminary observation. \todo{Add the original calibration file if it can be found; otherwise consider removing this item.}
+\end{itemize}
+
+\begin{figure}[!htb]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{22_ending_good.jpg}
+        \caption{Good ending}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{23_ending_bad.jpg}
+        \caption{Bad ending: waking up in the bedroom for the next loop}
+    \end{subfigure}
+    \caption{Ending screens (captured in simulation mode).}
+    \label{fig:endings}
+\end{figure}
+
+\subsection{Discussion}\label{sec:discussion}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Interpretation of performance}:
+        \begin{itemize}[leftmargin=*]
+            \item The offline single-window accuracy of about 74--78\% means that about a quarter of the decisions made every 0.5~s are still wrong. If the game required a run of correct decisions, players could hardly pass; all EEG levels therefore use accumulate/decay meters, so the player advances as long as correct decisions clearly outnumber wrong ones. This is also why the focus puzzles (relax has the higher recall, focus the lower) fall back much more slowly than they fill.
+            \item The preliminary test on 11/18 revealed a problem that the offline evaluation cannot show. In the course dataset ``relax'' is recorded with eyes closed and ``focus'' with eyes open, fixating a dot, so part of what the classifier learns is simply eyes closed vs.\ eyes open. A player who just keeps their eyes open with a wandering mind also gets a high $p_\text{focus}$, so the focus puzzles could be passed by opening the eyes. Our responses were: (1) the calibration includes an ``eyes open, mind wandering'' segment, and the personal focus threshold is set between it and the focus segment; (2) a warning is shown if the two cannot be separated; (3) the level design relies more on the reliable side, e.g.\ the prayer in the living room requires eyes-closed relaxation. Separating ``focus'' from ``eyes open, mind wandering'' properly would need training data of both states with eyes open, which the course dataset does not contain; this is future work.
+            \item From the signal characteristics, EMG is better suited to real-time control than EEG: the envelope changes strongly during a grip, the expected processing delay is below about 100~ms, and the player sees immediate feedback in the grip bar. However, the reliability of EMG depends strongly on the state of the hardware (see the challenges below), and the false-detection rate in real play is still to be measured.
+        \end{itemize}
+    \item \textbf{Effectiveness and user experience}: \todo{To be added: feedback from players with the real hardware (intuitiveness, difficulty, fear, fatigue).} Simulated play-testing before the progress report showed that players need to get used to the controls before they can enjoy the game, which is why we added the calibration at the start; the calibration also lets the player practise each action.
+    \item \textbf{Impact of real-time system factors}:
+        \begin{itemize}[leftmargin=*]
+            \item \textbf{Latency}: the EEG delay of about 2--4.5~s follows directly from the 4~s window, so EEG is only used for tasks that naturally last (staring, praying), and the rhythm game, which needs an immediate response, relies entirely on EMG. At the progress report on 11/25 we found false triggers and delays in the rhythm game; since then the judgement window of each beat is 0.7 times as long on the early side and 1.3 times as long on the late side (without overlapping the next beat), and grip events from the real hardware are shifted by a fixed 30~ms to compensate the detection delay (based on the envelope detection delay of about 20--30~ms measured in simulation).
+            \item \textbf{Cross-signal interference}: Fp1 is on the forehead, and a hard grip is often accompanied by jaw clenching, frowning or blinking, whose muscle and eye activity enters the EEG signal. Our measures are: the combination lock only accepts deliberate blinks, and the calibration separates natural from deliberate blinks; the EEG is only read when needed, and no level asks for EEG and a grip at the same time. \todo{To be added: observations with the real hardware on whether grips cause false blinks or shift $p_\text{focus}$.}
+            \item \textbf{Online vs.\ offline performance}: \todo{To be added: distribution of $p_\text{focus}$ during real play compared with the accuracy estimated at calibration.}
+        \end{itemize}
+    \item \textbf{Limitations and challenges}:
+        \begin{itemize}[leftmargin=*]
+            \item \textbf{EMG saturation and power-line interference}: in the hardware check on 11/24 the sampling rate and packet loss were fine, but 46\% of the samples hit the ADC limits and the 60~Hz component was about 95\% of the energy above 20~Hz, so the check failed. Exp2 already pointed out that the output swing of the AD620 at $\pm$5~V is limited and that the pre-amplifier comes before the high-pass filter, so an electrode DC offset above about 33~mV saturates it. The circuit was not changed for the project, so this limitation still applies. The progress report also noted power-line interference on the Arduino; we now keep the laptop on its charger during play and run a relax/grip check before calibration.
+            \item \textbf{Sampling rate}: 9600 baud limits the EMG sampling rate to 250~Hz, and components above 125~Hz are aliased.
+            \item \textbf{Inter-subject variability}: offline, 3 subjects stay below 0.60 even with personalization. The calibration warns when the estimated accuracy is below 0.65, but the game does not yet adjust the difficulty automatically, so such players may find the EEG levels very hard.
+            \item \textbf{Robustness}: there is no automatic reconnection after a serial port drops; the dry electrode of the BrainLink loses contact when the player turns their head or moves.
+            \item \textbf{Insufficient evaluation}: quantitative results from real play sessions and latency measurements are still missing (\todo{update after the measurements}).
+        \end{itemize}
+    \item \textbf{Potential improvements and future work}: see \secref{sec:conclusion}.
+\end{itemize}

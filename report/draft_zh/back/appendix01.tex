@@ -1,0 +1,25 @@
+\section{程式碼與執行方式}\label{app:app01}
+完整程式碼放在 GitHub：\url{https://github.com/VK-shu/biolab_project}。主要目錄如下：
+\begin{itemize}[leftmargin=*]
+    \item \texttt{src/signals/}：裝置讀取（BrainLink、EMG 序列埠、模擬訊號）與 \texttt{SampleClock}。
+    \item \texttt{src/processing/}：腦波特徵（\texttt{eeg\_features.py}）、LDA 即時判斷（\texttt{eeg\_state.py}）、肌電包絡與握拳偵測（\texttt{emg.py}）、眨眼偵測（\texttt{blink.py}）。
+    \item \texttt{src/hub/}：Hub 執行緒、網頁伺服器與 Server-Sent Events（\texttt{web.py}）、遊戲紀錄。
+    \item \texttt{src/calibration/}：開局校正的計算（肌電、眨眼、腦波）。
+    \item \texttt{src/tools/}：模型訓練（\texttt{train\_eeg.py}）、四個模型的比較（\texttt{compare\_eeg\_models.py}）、硬體健檢（\texttt{bringup.py}）、藍牙延遲測試與遊戲紀錄統計。
+    \item \texttt{src/tests/}：單元測試。
+    \item \texttt{firmware/}：Arduino 韌體（\texttt{emg\_stream}、\texttt{bt\_latency\_test}、HC-05 AT 設定）。
+    \item \texttt{web/}：瀏覽器遊戲（\texttt{web/js/game/} 為四個關卡、校正與結局）。
+    \item \texttt{models/}：訓練好的模型（\texttt{eeg\_lda.json}）與評估報告。
+\end{itemize}
+
+執行方式（需先安裝 \texttt{uv}）：
+\begin{lstlisting}[language=bash, numbers=none, columns=fullflexible]
+uv sync
+uv run python -m src.hub.web --sim     # 模擬模式：鍵盤 Space 握拳、F 專注、R 放鬆、B 眨眼
+uv run python -m src.hub.web           # 實機：接上 BrainLink 與 EMG 電路（序列埠以參數指定）
+uv run python -m src.tools.train_eeg   # 重新訓練並評估 LDA
+uv run python -m src.tools.compare_eeg_models   # 四個模型的 LOSO 比較
+\end{lstlisting}
+啟動後以瀏覽器開啟 \url{http://127.0.0.1:8765}。
+
+課程資料集不放在 repo 中，需另外解壓到 \texttt{bci\_dataset\_115-1\_anon/}。

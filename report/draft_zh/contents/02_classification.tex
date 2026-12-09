@@ -1,0 +1,164 @@
+\section{腦波認知狀態分類}\label{sec:eeg}
+本節延續實驗三的分類器。目標是從單通道腦波中穩定分辨兩種狀態（放鬆與專注），並把表現最好的分類器（或其簡化的即時版本）部署成遊戲的控制輸入。
+
+\subsection{資料集與環境}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{資料來源}：課程提供的匿名資料集 \texttt{bci\_dataset\_115-1\_anon}，共 21 位受試者（S01--S21）。
+    \item \textbf{訊號}：BrainLink 單一乾電極，位置 Fp1；取樣率 512 Hz。
+    \item \textbf{錄製流程}：每位受試者交錯錄製 Relax $\rightarrow$ Focus $\rightarrow$ Stroop 三種區塊，共 10 輪；每個檔案為一個 20 秒的區塊（約 10240 點），每人 30 個檔案。放鬆為閉眼休息；專注為注視螢幕上的靜止點、在點變暗時按鍵；Stroop 為以按鍵回答不一致色字的墨水顏色\cite{stroop1935studies}。
+    \item \textbf{標籤}：檔名格式為 \texttt{學號\_類別\_輪次.txt}，\texttt{\_1\_} 為放鬆（標籤 0）、\texttt{\_2\_} 為專注（標籤 1）、\texttt{\_3\_} 為 Stroop。
+    \item \textbf{剔除的受試者與類別}：\textbf{S01--S21 的類別 3（Stroop）全部剔除}（即 S01-3、S02-3、\ldots、S21-3），只使用類別 1 與 2；\textbf{沒有剔除任何受試者}，21 位都納入訓練與評估。剔除 Stroop 的理由見 \ref{sec:eeg_states} 節。
+    \item \textbf{資料量}：每個 20 秒檔案切成 4 秒視窗、每 1 秒一個，21 人 $\times$ 20 個檔案共得到 7135 個視窗。
+    \item \textbf{環境}：Python（以 \texttt{uv} 管理），使用 NumPy、SciPy 與 scikit-learn\cite{pedregosa2011scikit}。訓練程式為 \texttt{src/tools/train\_eeg.py}；四個模型的比較為 \texttt{src/tools/compare\_eeg\_models.py}，程式結構見附錄~\ref{app:app01}。
+\end{itemize}
+部署在遊戲中的通用模型只用上述課程資料集訓練，沒有加入額外錄製的資料。玩家在遊戲開局校正時會錄一段自己的腦波（\ref{sec:eeg_realtime} 節），這段資料只用來為該玩家做標準化與個人模型，不會存回訓練集。
+
+\subsection{用於控制的腦波狀態}\label{sec:eeg_states}
+遊戲只使用「放鬆」與「專注」兩種狀態，訓練二元分類器，而不是實驗三的三類模型。理由如下：
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{玩家能不能在遊戲中自然做出這個狀態。}放鬆（閉眼、什麼都不想）與專注（盯著一個點）都可以直接寫進劇情：在黑暗中凝視牆上的紅點讓字浮現、閉眼祈禱讓怪物退去。Stroop 狀態則需要一邊閱讀色字、一邊按鍵作答，遊戲中無法在不中斷遊玩的情況下讓玩家進入同樣的狀態。
+    \item \textbf{Stroop 的可分性有很大一部分來自動作。}實驗三中 Stroop 是三類中最好分的（recall 0.867），但我們也發現 Stroop 的振幅與峰度明顯最大，推測與閱讀時的眼動和按鍵時的肌肉活動有關\cite{exp3report}。這類干擾在遊戲中無法重現，用它來控制並不可靠。
+    \item \textbf{兩類的對比最直接。}放鬆與專注在 $\alpha$、$\theta$、$\beta$ 頻段上有相反的趨勢\cite{klimesch1999eeg, pope1995biocybernetic}，而且在遊戲裡剛好對應兩種相反的動作（閉眼停下來 vs.\ 睜眼盯住），玩家容易理解。
+\end{enumerate}
+
+\subsection{前處理與特徵}\label{sec:eeg_features}
+前處理與特徵沿用實驗三最後的做法（\texttt{src/processing/eeg\_features.py}）。離線訓練與即時判斷呼叫同一個函式，確保兩邊的計算一致；四個模型的比較也使用完全相同的特徵與切法。
+\begin{itemize}[leftmargin=*]
+    \item \textbf{切段}：
+        \begin{itemize}
+            \item 視窗長度 4 秒（2048 點）。訓練時每 1 秒取一個視窗（重疊 75\%）；遊戲中每 0.5 秒更新一次（重疊 87.5\%）。
+            \item 選 4 秒是準確度與反應速度的折衷。開發初期以同樣的 LOSO 流程（自動選擇模型）比較過視窗長度：2 秒 0.748、4 秒 0.777、8 秒 0.789（開發紀錄 \texttt{docs/今日進度報告1114.md}）。8 秒只再多 1.2 個百分點，但狀態改變後要等更久才反映在遊戲上；2 秒則明顯較差。實驗三的 3--10 秒掃描也看到同樣的趨勢\cite{exp3report}。
+        \end{itemize}
+    \item \textbf{前處理}（對每個視窗）：
+        \begin{enumerate}
+            \item 減去視窗平均，去除直流偏移。
+            \item 60 Hz IIR 陷波濾波（$Q=30$），零相位。
+            \item 1--45 Hz 四階 Butterworth 帶通濾波，零相位。
+        \end{enumerate}
+    \item \textbf{特徵}（32 維）：
+        \begin{itemize}
+            \item 在 4 秒視窗內再以 1 秒子視窗、每 0.25 秒滑動一次（共 13 個子視窗）。每個子視窗以 Welch 法\cite{welch1967use}估計功率譜，計算 8 個量：$\alpha$（8--13 Hz）、$\theta$（4--8 Hz）、低 $\beta$（13--20 Hz）、高 $\beta$（20--30 Hz）的相對功率，$\log(\theta/\beta)$、$\log(\alpha/\beta)$，以及時域的 $\log$ 標準差與峰度。
+            \item 這 8 個量在 13 個子視窗上的平均、標準差、第 90 百分位數與最大值，共 $8 \times 4 = 32$ 維。用統計量描述子視窗的分布，可以保留 $\alpha$ 爆發這類短暫事件，而不會被整段平均掉。
+            \item 使用相對功率與比值而非絕對功率，是為了降低乾電極接觸與增益差異的影響；$\theta/\beta$ 與 $\alpha/\beta$ 類的比值常被用來衡量投入程度\cite{pope1995biocybernetic}。
+            \item \textbf{沒有做特徵選擇}，32 維全部使用。實驗三中以 $k$ = 8、15、20 做特徵選擇都讓準確度下降\cite{exp3report}。
+        \end{itemize}
+    \item \textbf{標準化}：每位受試者用自己的特徵平均與標準差做 z-score（不使用標籤）。實驗三的消融實驗中，這一步單獨就提升約 12.5 個百分點\cite{exp3report}。對應到遊戲中，就是開局校正時用玩家自己的資料算出平均與標準差。
+\end{itemize}
+
+\subsection{模型設計與比較}
+課程要求比較 MLP、SVM、Random Forest 與一個自選模型。我們的自選模型是 shrinkage LDA，也就是實驗三表現最好的模型，並且是實際部署在遊戲中的模型。LDA 假設兩類共用同一個共變異數矩陣，得到線性的決策邊界；在特徵維度相對於樣本數不算小時，樣本共變異數估計不穩定，shrinkage 以 Ledoit--Wolf 方法\cite{ledoit2004well}自動決定把共變異數往對角矩陣收縮多少。這是 BCI 文獻中針對小樣本、高變異的 EEG 資料經常推薦的做法\cite{lotte2018review, blankertz2011single}。
+
+需要說明的是，\textbf{期末專題開發時只實作了 shrinkage LDA；四個模型的比較是撰寫本報告時另外補做的}（\texttt{src/tools/compare\_eeg\_models.py}）。補做時沿用遊戲訓練流程的特徵、標準化方式與 LOSO 切法，只替換分類器；各模型的設定在執行前固定，沒有以測試受試者的結果調整超參數（\tabref{tab:model_hyperparams}）。LDA 的結果與原本訓練程式的報告（\texttt{models/eeg\_lda\_report.txt}）在每一位受試者上都完全相同，確認補做的流程與當初一致。
+
+\begin{table}[!htb]
+    \centering
+    \caption{四個模型的最終設定。所有模型前面都接一個 StandardScaler（以訓練資料擬合）。}
+    \label{tab:model_hyperparams}
+    \small
+    \begin{tabularx}{\textwidth}{@{} l l X @{}}
+        \toprule
+        \textbf{模型} & \textbf{最終設定} & \textbf{理由} \\
+        \midrule
+        MLP & \makecell[l]{隱藏層 (64, 32)、ReLU、Adam\\L2 $\alpha=10^{-3}$、early stopping\\\texttt{max\_iter}=500} & 實驗三中 L2 強度對準確度的影響小於 1 個百分點，二到四層隱藏層的差異約 4 個百分點\cite{exp3report}；本次用中等大小的兩層網路，並開 early stopping 避免過擬合。 \\
+        \addlinespace
+        SVM & RBF、$C=1$、$\gamma$=\texttt{scale} & scikit-learn 的預設值。實驗三在三位組員資料上以 $C=0.01$ 最好\cite{exp3report}，但該設定是在測試者身上選出的；這次不重新調參，以免結果偏樂觀。 \\
+        \addlinespace
+        Random Forest & 300 棵樹、深度不限 & 實驗三中樹從 50 棵增加到 500 棵，準確度只從 0.737 升到 0.749\cite{exp3report}，這次取 300 棵。實驗三另發現深度限制為 5 略好，但那也是在測試者身上選出的，這次不採用。 \\
+        \addlinespace
+        Shrinkage LDA（自選） & \texttt{solver=lsqr}、\texttt{shrinkage=auto} & Ledoit--Wolf 自動決定正則化強度，不需調參；實驗三最佳模型；線性模型可存成權重向量，即時推論只需一次內積。 \\
+        \addlinespace
+        共同設定 & \makecell[l]{4 秒視窗、32 維特徵\\受試者內 z-score} & 四個模型使用完全相同的特徵與 LOSO 切法，比較才公平。 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{後處理}
+離線評估中\textbf{沒有使用後處理}，每個 4 秒視窗獨立判斷，報告的是單一視窗的準確度。遊戲中則在分類器之後加上門檻與「累積／衰退」計量來穩定控制，見 \ref{sec:eeg_realtime} 節。
+
+\subsection{離線評估方法}
+採用留一位受試者交叉驗證（Leave-One-Subject-Out, LOSO），共 21 折。每一折把一位受試者留作測試，其餘 20 位的全部資料用來訓練（各自先做受試者內 z-score）。為了模擬遊戲中「玩家先校正、再遊玩」的情境，被留出的受試者再依時間切開：前 3 輪（每類約 60 秒）只用來計算標準化所需的平均與標準差，第 4--10 輪才用來測試（共 4995 個視窗）。因此測試資料從未參與任何擬合。報告的標準差是 21 折準確度的（母體）標準差，反映的是受試者之間的差異。
+
+除了四個模型的比較，我們也用同樣的切法評估 LDA 的個人化：「個人模型」只用留出者前 3 輪的資料訓練；「自動選擇」則像遊戲的校正流程一樣，依前 3 輪上的表現（個人模型以輪次交叉驗證估計）在通用模型與個人模型之間擇一。
+
+\subsection{離線結果}
+\figref{fig:eeg_offline_results} 為四個模型的 LOSO 結果，程式的完整輸出摘錄於\tabref{tab:eeg_summary}，逐人數字見附錄~\ref{app:app02}。
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=\linewidth]{27_eeg_model_comparison.pdf}
+    \caption{課程資料集（21 位受試者）放鬆 vs.\ 專注的 LOSO 結果：(a) 四個模型的平均準確度（誤差線為受試者間標準差）；(b) 每位留出受試者的準確度；(c) shrinkage LDA 的混淆矩陣（視窗數）；(d) 同一混淆矩陣以每列（實際類別）正規化。虛線為隨機猜測 0.50。}
+    \label{fig:eeg_offline_results}
+\end{figure}
+
+\begin{table}[!htb]
+\centering
+\caption{四個模型 LOSO 比較的程式輸出（\texttt{models/eeg\_model\_comparison.txt} 摘錄）。}
+\label{tab:eeg_summary}
+\footnotesize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+==================================================
+Summary of Classification Results (LOSO, 21 subjects):
+ - MLP : 0.719 +/- 0.187   (min 0.361, median 0.664)
+ - SVM : 0.737 +/- 0.184   (min 0.395, median 0.739)
+ - RF  : 0.740 +/- 0.173   (min 0.416, median 0.735)
+ - LDA : 0.743 +/- 0.192   (min 0.353, median 0.765)
+
+Best Performing Model: LDA with Accuracy 0.743
+
+Training time per fold / inference time per window:
+ - MLP : fit 1.31 s, predict 0.0051 ms/window
+ - SVM : fit 2.13 s, predict 0.5297 ms/window
+ - RF  : fit 2.60 s, predict 0.4836 ms/window
+ - LDA : fit 0.03 s, predict 0.0045 ms/window
+
+Detailed Class Report [LDA]:
+[Relax Class] Recall 0.790 (1974/2498)  Precision 0.723 (1974/2732)  F1 0.755
+[Focus Class] Recall 0.696 (1739/2497)  Precision 0.768 (1739/2263)  F1 0.731
+Overall Confusion Matrix [LDA] (rows = true, cols = predicted):
+             Relax   Focus
+Relax         1974     524
+Focus          758    1739
+\end{verbatim}
+\end{minipage}
+\end{table}
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=\linewidth]{26_eeg_loso_per_subject.pdf}
+    \caption{Shrinkage LDA 的個人化效果（LOSO，每位留出受試者）。通用模型：其他 20 人訓練、以本人前 3 輪做標準化；個人模型：只用本人前 3 輪訓練；自動選擇：依前 3 輪上的表現在兩者中擇一（遊戲校正流程的做法）。測試資料皆為第 4--10 輪。}
+    \label{fig:eeg_personal}
+\end{figure}
+
+LDA 的三種做法平均準確度分別為：通用模型 0.743 $\pm$ 0.192、個人模型 0.760 $\pm$ 0.165、自動選擇 0.777 $\pm$ 0.153（\figref{fig:eeg_personal}）。自動選擇讓最差的受試者從 0.353 提高到 0.571，低於 0.60 的人數從 6 位降為 3 位。
+
+\subsection{結果分析}\label{sec:eeg_analysis}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{模型比較}：四個模型的平均準確度只差 2.4 個百分點（0.719--0.743），遠小於受試者間的標準差（約 0.17--0.19）；在 21 折上，這樣的差距不足以說明哪個模型顯著較好。LDA 平均最高，與實驗三的結論一致（實驗三三類、三位組員：LDA 0.825、SVM 0.811、MLP 0.795、RF 0.751\cite{exp3report}）。我們推測，經過受試者內標準化後，兩類在這 32 維特徵上大致是線性可分的，非線性模型能多學到的有限，反而因為訓練受試者與測試受試者的分布不同而更容易過擬合（MLP 的中位數 0.664 明顯低於其他三者）。真正讓 LDA 勝出的是部署上的優勢：每折訓練只要 0.03 秒（SVM、RF 要 2 秒以上），推論只是一個內積，可以存成 32 個權重加一個偏差，在遊戲中用純 NumPy 計算，並在開局校正時現場重新訓練個人模型。
+    \item \textbf{與實驗三的比較}：本次準確度低於實驗三，但兩者不能直接比較：實驗三是三類問題、只有三位受試者、使用 8 秒片段，且超參數是在同樣的三人上選的；本次是二類、21 位受試者、4 秒視窗，且只用每人前 3 輪做標準化（實驗三使用該受試者全部資料做 z-score）。
+    \item \textbf{受試者間差異}：從 \figref{fig:eeg_offline_results}(b) 可見，S02、S15、S18 幾乎全對，S03 與 S06 則低於隨機猜測（LDA 0.441、0.353），而且四個模型在同一位受試者上的表現高度一致。這表示困難來自受試者本身的訊號（例如電極接觸、個人的頻譜特性與通用模型差異很大），而不是某個分類器的問題。S06 改用個人模型後從 0.353 提高到 0.794（\figref{fig:eeg_personal}），說明個人校正對這類受試者特別重要；反之 S14、S17 的個人模型比通用模型差，所以遊戲採用「自動選擇」而不是固定使用個人模型。
+    \item \textbf{混淆矩陣}：LDA 的放鬆 recall 0.790、專注 recall 0.696，「實際專注被判成放鬆」（758 個視窗）多於反方向（524 個）。對遊戲的意義是：要求專注的關卡比較慢才會累積滿，要求放鬆的關卡比較可靠。因此遊戲中專注題都設計成「累積／衰退」計量，短暫判錯只會讓進度稍微倒退，而不需要連續判對。
+    \item \textbf{方法的有效性}：對結果影響最大的是標準化與個人化，而不是分類器的選擇。實驗三的消融實驗中，受試者內 z-score 單獨提升 12.5 個百分點\cite{exp3report}；本次個人化（自動選擇）再把平均提高 3.4 個百分點、最差受試者提高 21.8 個百分點，而換分類器的差距只有 2.4 個百分點。
+\end{itemize}
+
+\subsection{從離線模型到即時判斷}\label{sec:eeg_realtime}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{部署的模型}：shrinkage LDA。理由如上：準確度與其他模型相當，但訓練與推論成本最低、輸出是平滑的機率，而且能在校正時現場重訓。課程要求「整合實驗三最好的分類器或其簡化的即時版本」，LDA 同時滿足兩者。
+    \item \textbf{模型的儲存與載入}：以 scikit-learn 訓練後，把 StandardScaler 的平均與尺度、LDA 的權重與偏差存成 JSON（\texttt{models/eeg\_lda.json}）。遊戲執行時只用 NumPy 計算 $p_\text{focus} = \sigma\big(\mathbf{w}^\top \tilde{\mathbf{x}} + b\big)$（$\tilde{\mathbf{x}}$ 為標準化後的特徵、$\sigma$ 為 logistic 函數），不需載入 scikit-learn；單元測試確認其輸出與 scikit-learn 的 \texttt{predict\_proba} 相差小於 $10^{-9}$。
+    \item \textbf{滑動視窗}：即時接收 512 Hz 的 Fp1 訊號，保留最近 4 秒（2048 點），每 0.5 秒計算一次特徵與 $p_\text{focus}$。
+    \item \textbf{開局校正}（\figref{fig:calibration}）：遊戲開始前，玩家依序做「閉眼放鬆 22 秒」「睜眼放空 16 秒」「盯著紅點專注 22 秒」。程式用放鬆與專注兩段計算玩家的特徵平均與標準差，並比較通用模型與個人模型（以時間切成 3 段交叉驗證）在這兩段上的準確度，選擇較好的一個；若估計準確度低於 0.65 會提出警告。
+    \item \textbf{決策穩定化}：
+        \begin{enumerate}
+            \item \textbf{雙門檻}：$p_\text{focus} \ge 0.72$ 才算專注、$\le 0.45$ 才算放鬆，中間是不判斷的緩衝區。校正後改用個人門檻：專注門檻取「睜眼放空」與「專注」兩段平均 $p_\text{focus}$ 的中點再加 0.04（限制在 0.72--0.90），放鬆門檻取放鬆段平均加 0.12（限制在 0.30--0.50）。
+            \item \textbf{累積／衰退計量}：分類器本身不做平滑。遊戲端在條件成立時累積進度、不成立時以較慢的速度退回，例如臥室的專注題約需累積 3.2 秒、不專注時以 1/5 的速度倒退；客廳的祈禱需累積放鬆 7 秒、中斷時以 0.5 倍速度倒退。這相當於對分類結果做時間上的積分，可以吸收單一視窗的誤判。
+            \item \textbf{只在需要時判斷}：只有當關卡要求 EEG 輸入時（例如玩家正對著紅點）才使用 $p_\text{focus}$，其他時間腦波不影響遊戲。
+        \end{enumerate}
+    \item \textbf{BrainLink 內建指標}：BrainLink 會另外送出廠商計算的 attention／meditation 值，程式有接收，但\textbf{沒有用來控制遊戲}，遊戲只使用自己的分類器輸出。
+\end{itemize}
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.85\linewidth]{24_calibration.jpg}
+    \caption{遊戲開局的校正選單（模擬模式下擷取）。玩家可勾選要重做的項目：肌電（放鬆 5 秒、最大握拳 5 秒）、用力眨眼、自然眨眼、腦波（閉眼放鬆、睜眼放空、盯紅點專注）。沒有校正的項目使用預設門檻。}
+    \label{fig:calibration}
+\end{figure}

@@ -1,0 +1,22 @@
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+\subsection{Conclusion}
+Measured against the objectives in \secref{sec:introduction}:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{EEG}: we deployed the best classifier from Exp3, a shrinkage LDA, as a real-time relax/focus classifier (4~s window, updated every 0.5~s). In a LOSO evaluation on 21 subjects its accuracy is on par with an MLP, an SVM and a random forest (0.743 vs.\ 0.719--0.740), while its training and inference cost is one to two orders of magnitude lower, so a personal model can be trained during the calibration; with personalization the mean accuracy rises to 0.777.
+    \item \textbf{EMG}: the analog front end from Exp2 streams in real time through an Arduino and an HC-05 module; on the PC, filtering, rectification and low-pass filtering give the envelope, and grips are detected with personally calibrated hysteresis thresholds. Grips switch on the light, push doors, confirm codes and play the rhythm game.
+    \item \textbf{Multi-stream integration}: EEG, blinks and EMG are read by separate threads of one Python process that share one clock, and events are pushed to the browser with Server-Sent Events; the expected delay from a grip to the screen is within about 150~ms (measurement pending).
+    \item \textbf{Application}: we built a horror escape room with four rooms and three kinds of endings that can be played from start to finish, in which every signal has a use that fits the story, and a calibration at the start handles the differences between players.
+\end{enumerate}
+
+The most important lesson is that \textbf{offline accuracy is only a starting point; whether a game is playable depends on how the game uses the classifier output.} The differences between the four classifiers are much smaller than the differences between subjects, and changing the model helps less than good normalization and personal calibration. With about a quarter of single windows misclassified, accumulating meters, two thresholds and gating still turn the classifier into a usable control. The tests with real hardware also exposed problems that offline evaluation cannot show, such as the confound between ``focus'' and ``eyes open'' in the dataset, and saturation and power-line interference in the hardware; such problems only show up when the hardware is actually connected and the game is played.
+
+\subsection{Future Work}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Complete the evaluation with real hardware}: let several players play with the real hardware, report the pass rate, completion time, false triggers and subjective feedback for each level, and measure the latency of each stage (\tabref{tab:latency}).
+    \item \textbf{EEG}: record ``eyes open, focused'' vs.\ ``eyes open, mind wandering'' data so that the classifier learns the level of focus and not only whether the eyes are open; adjust the difficulty of EEG levels automatically from the accuracy estimated at calibration; try shorter windows or voting over several windows to lower the delay.
+    \item \textbf{EMG hardware}: following Exp2, lower the pre-amplifier gain, raise the high-pass cutoff to about 10~Hz, and add a protection resistor and diode at A0; switch the HC-05 to 38400 baud (firmware and AT commands are prepared) or compute the envelope on the Arduino before sending, to raise the effective sampling rate; if Bluetooth is unstable during the demo, use the wired USB mode.
+    \item \textbf{Robustness}: reconnect automatically after a serial port drops; pause levels that need a signal when poor electrode contact is detected.
+    \item \textbf{Game}: add a hint system (e.g.\ hint cards or a guide character) for players who get stuck; add more levels that need two signals at the same time.
+    \item \textbf{Other applications}: the same architecture could gamify relaxation and focus training or grip-strength rehabilitation and make the training more motivating.
+\end{itemize}
