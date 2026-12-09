@@ -34,7 +34,7 @@ const WARDROBE = { x: SHELF.x - SHELF.w / 2 - 0.05 - 0.49, z: IN_X - 0.29, w: 0.
 // 紙箱：這間房間被拿來當倉庫，北半邊兩側堆滿紙箱，只留一條走道。
 // 走道是一個 T 字：門口往南一條（x −0.5～1.2），到床尾前橫向一條（z 0.75～2，從衣櫃前一路到床頭櫃前），
 // 床頭櫃、書桌、窗戶、書櫃、衣櫃、電燈開關、房門都站得到、看得到。紙箱只在兩塊區域：
-//   西北：x −2.92～−0.75、z −3.17～0.45；東北：x 1.45～2.92、z −3.17～0.5（床的北邊）。
+//   西北：x −2.92～−1.3、z −3.17～0；東北：x 1.45～2.92、z −3.17～0（床的北邊）。
 // 每格放一疊，靠牆的疊得高、靠走道的矮；位置和尺寸用固定種子，每次載入長一樣。
 // 最底層的紙箱算進 solids（擋路）；衣櫃、書櫃頂上和床尾的幾個只是擺著。
 // 箱子上只寫字、不寫數字，免得被當成密碼。
@@ -45,16 +45,16 @@ const CARTON_TOP = CEILING - 0.05;   // 紙箱疊到幾乎頂到天花板就停
 const CARTONS = (() => {
   const rand = seeded(1209);
   const out = [];
-  const mid = (cx) => Math.abs(cx + 1.95) < 0.1;
   const zone = (cols, rows, wallX) => {
     for (const cx of cols) {
       for (const cz of rows) {
         if (rand() < 0.12) continue;                       // 偶爾空一格，比較像隨手堆的
-        const w = 0.5 + rand() * 0.12;
-        const d = 0.48 + rand() * 0.12;
+        // 箱子做大一點、數量少一點：箱子太多（每個面都是一個 3D 元素）畫面會卡
+        const w = 0.66 + rand() * 0.1;
+        const d = 0.64 + rand() * 0.1;
         const nearWall = Math.abs(cx - wallX) < 0.4;
-        // 靠牆的疊到頂住天花板，中間那排疊到一個人高，靠走道的矮一點
-        const layers = nearWall ? 5 + Math.floor(rand() * 2) : mid(cx) ? 3 + Math.floor(rand() * 3) : 2 + Math.floor(rand() * 2);
+        // 靠牆的疊到頂住天花板，靠走道的疊到胸口左右
+        const layers = nearWall ? 6 : 2 + Math.floor(rand() * 2);
         // 貼著牆的那一面看不到，不畫（省效能）：西邊那排的西面、東邊那排的東面、最北一排的北面
         const hide = [];
         if (nearWall) hide.push(wallX < 0 ? "west" : "east");
@@ -63,7 +63,7 @@ const CARTONS = (() => {
         let lift = 0;
         for (let k = 0; k < layers; k++) {
           const shrink = k * 0.02;
-          let h = 0.34 + rand() * 0.14;
+          let h = 0.44 + rand() * 0.16;
           if (lift + h > CARTON_TOP) break;
           // 破舊程度：大部分普通，有些泡過水、有些角被撕破、有些被上面壓扁
           const r = rand();
@@ -85,9 +85,9 @@ const CARTONS = (() => {
       }
     }
   };
-  const rows = [-2.83, -2.2, -1.57, -0.94, -0.31, 0.15];
-  zone([-2.6, -1.95, -1.1], rows, -2.6);
-  zone([1.78, 2.55], rows, 2.55);
+  const rows = [-2.75, -1.97, -1.19, -0.41];
+  zone([-2.5, -1.72], rows, -2.5);
+  zone([1.88, 2.55], rows, 2.55);
   // 衣櫃頂、書櫃頂、床尾
   out.push({ x: -2.62, z: 1.42, w: 0.5, d: 0.72, h: 0.42, lift: 1.95, turn: 3, label: "冬衣", top: true });
   out.push({ x: -2.72, z: 2.55, w: 0.36, d: 0.6, h: 0.3, lift: 2.0, turn: 2, label: "舊書", top: true });
