@@ -39,7 +39,9 @@ const WARDROBE = { x: SHELF.x - SHELF.w / 2 - 0.05 - 0.49, z: IN_X - 0.29, w: 0.
 // 最底層的紙箱算進 solids（擋路）；衣櫃、書櫃頂上和床尾的幾個只是擺著。
 // 箱子上只寫字、不寫數字，免得被當成密碼。
 const CARTON_LABELS = ["雜物", "冬衣", "舊書", "易碎", "棉被", "相簿"];
-const CARTON_TOP = 2.75;   // 疊到離天花板（3 公尺）還有一點空隙就停
+// 天花板壓低到跟最高的紙箱差不多，空間又窄又悶（其他房間是 3 公尺）
+const CEILING = 2.4;
+const CARTON_TOP = CEILING - 0.05;   // 紙箱疊到幾乎頂到天花板就停
 const CARTONS = (() => {
   const rand = seeded(1209);
   const out = [];
@@ -51,7 +53,7 @@ const CARTONS = (() => {
         const w = 0.5 + rand() * 0.12;
         const d = 0.48 + rand() * 0.12;
         const nearWall = Math.abs(cx - wallX) < 0.4;
-        // 靠牆的疊到快碰到天花板，中間那排疊到一個人高，靠走道的矮一點
+        // 靠牆的疊到頂住天花板，中間那排疊到一個人高，靠走道的矮一點
         const layers = nearWall ? 5 + Math.floor(rand() * 2) : mid(cx) ? 3 + Math.floor(rand() * 3) : 2 + Math.floor(rand() * 2);
         let lift = 0;
         for (let k = 0; k < layers; k++) {
@@ -80,7 +82,6 @@ const CARTONS = (() => {
   zone([1.78, 2.55], rows, 2.55);
   // 衣櫃頂、書櫃頂、床尾
   out.push({ x: -2.62, z: 1.42, w: 0.5, d: 0.72, h: 0.42, lift: 1.95, turn: 3, label: "冬衣", top: true });
-  out.push({ x: -2.6, z: 1.42, w: 0.42, d: 0.5, h: 0.32, lift: 2.37, turn: -6, label: "", top: true });
   out.push({ x: -2.72, z: 2.55, w: 0.36, d: 0.6, h: 0.3, lift: 2.0, turn: 2, label: "舊書", top: true });
   out.push({ x: 2.25, z: 1.05, w: 0.46, d: 0.4, h: 0.3, lift: 0.6, turn: 8, label: "雜物", top: true, open: true });
   return out;
@@ -111,7 +112,7 @@ export const meta = {
 };
 
 export function build(world) {
-  shell(world, { southDoor: false, marks: 0, hx: HX, hz: HZ });
+  shell(world, { southDoor: false, marks: 0, hx: HX, hz: HZ, height: CEILING });
   // 轉了 −90 度的群組：床頭櫃、書櫃、衣櫃放這裡（見檔案開頭的說明）
   const turned = document.createElement("div");
   turned.className = "prop";

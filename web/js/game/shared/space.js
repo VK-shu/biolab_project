@@ -119,10 +119,11 @@ export function talismans(world, count, hz = HALF) {
 
 // 房間外殼：地板、天花板、四面牆、門、踢腳板。預設是 HALF 見方；
 // 走廊這種長條形用 hx（東西向半寬）、hz（南北向半寬）分開給，關卡的 meta 也要寫同樣的 hx、hz。
-export function shell(world, { southDoor = true, northDoor = true, southDoorX = 0, marks = 0, hx = HALF, hz = HALF, southGap = null } = {}) {
+// height 是天花板高度（公尺）。
+export function shell(world, { southDoor = true, northDoor = true, southDoorX = 0, marks = 0, hx = HALF, hz = HALF, southGap = null, height = 3 } = {}) {
   const w = (hx * 2 + 0.4) * M;   // 東西向：南北牆、地板、天花板的寬
   const d = (hz * 2 + 0.4) * M;   // 南北向：東西牆的寬、地板與天花板的深
-  const h = 3 * M;
+  const h = height * M;   // 天花板高度（公尺），預設 3；臥室比較低
   world.append(
     face("floor", w, d, `translate(-50%, -50%) rotateX(90deg) translateZ(0px)`),
     face("ceiling", w, d, `translate(-50%, -50%) rotateX(-90deg) translateZ(${-h}px)`),
