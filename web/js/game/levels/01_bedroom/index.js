@@ -30,6 +30,55 @@ const SWITCH = { x: 0.8, lift: 1.15 };        // 門的右手邊（從房間裡�
 const SHELF = { x: IN_Z - 0.1 - 0.55, z: IN_X - 0.18, w: 1.1, d: 0.36, h: 2.0 };
 const WARDROBE = { x: SHELF.x - SHELF.w / 2 - 0.05 - 0.49, z: IN_X - 0.29, w: 0.98, d: 0.58 };
 
+
+// 紙箱：這間房間被拿來當倉庫，北半邊兩側堆滿紙箱，只留一條走道。
+// 走道是一個 T 字：門口往南一條（x −0.5～1.2），到床尾前橫向一條（z 0.75～2，從衣櫃前一路到床頭櫃前），
+// 床頭櫃、書桌、窗戶、書櫃、衣櫃、電燈開關、房門都站得到、看得到。紙箱只在兩塊區域：
+//   西北：x −2.92～−0.75、z −3.17～0.45；東北：x 1.45～2.92、z −3.17～0.5（床的北邊）。
+// 每格放一疊，靠牆的疊得高、靠走道的矮；位置和尺寸用固定種子，每次載入長一樣。
+// 最底層的紙箱算進 solids（擋路）；衣櫃、書櫃頂上和床尾的幾個只是擺著。
+// 箱子上只寫字、不寫數字，免得被當成密碼。
+const CARTON_LABELS = ["雜物", "冬衣", "舊書", "易碎", "廚具", "棉被", "玩具", "雜物", "相簿", "電器", "", ""];
+const CARTONS = (() => {
+  const rand = seeded(1209);
+  const out = [];
+  const zone = (cols, rows, wallX) => {
+    for (const cx of cols) {
+      for (const cz of rows) {
+        if (rand() < 0.12) continue;                       // 偶爾空一格，比較像隨手堆的
+        const w = 0.5 + rand() * 0.12;
+        const d = 0.48 + rand() * 0.12;
+        const nearWall = Math.abs(cx - wallX) < 0.4;
+        const layers = nearWall ? 2 + Math.floor(rand() * 3) : 1 + Math.floor(rand() * 2);
+        let lift = 0;
+        for (let k = 0; k < layers; k++) {
+          const shrink = k * 0.03;
+          const h = 0.34 + rand() * 0.14;
+          out.push({
+            x: cx + (rand() - 0.5) * 0.04, z: cz + (rand() - 0.5) * 0.04,
+            w: w - shrink, d: d - shrink, h, lift,
+            turn: (rand() - 0.5) * (k ? 10 : 5),
+            label: CARTON_LABELS[Math.floor(rand() * CARTON_LABELS.length)],
+            open: k === layers - 1 && rand() < 0.25,         // 最上面那個偶爾是開著的
+          });
+          lift += h;
+        }
+      }
+    }
+  };
+  const rows = [-2.83, -2.2, -1.57, -0.94, -0.31, 0.15];
+  zone([-2.6, -1.95, -1.1], rows, -2.6);
+  zone([1.78, 2.55], rows, 2.55);
+  // 衣櫃頂、書櫃頂、床尾
+  out.push({ x: -2.62, z: 1.42, w: 0.5, d: 0.72, h: 0.42, lift: 1.95, turn: 3, label: "冬衣", top: true });
+  out.push({ x: -2.6, z: 1.42, w: 0.42, d: 0.5, h: 0.32, lift: 2.37, turn: -6, label: "", top: true });
+  out.push({ x: -2.72, z: 2.55, w: 0.36, d: 0.6, h: 0.3, lift: 2.0, turn: 2, label: "舊書", top: true });
+  out.push({ x: 2.25, z: 1.05, w: 0.46, d: 0.4, h: 0.3, lift: 0.6, turn: 8, label: "雜物", top: true, open: true });
+  return out;
+})();
+const CARTON_SOLIDS = CARTONS.filter((c) => !c.top && c.lift === 0)
+  .map((c) => ({ x: c.x, z: c.z, hw: c.w / 2 + 0.02, hd: c.d / 2 + 0.02 }));
+
 export const meta = {
   id: "bedroom",
   folder: "01_bedroom",
@@ -48,6 +97,7 @@ export const meta = {
     { x: CHAIR.x, z: CHAIR.z, hw: 0.26, hd: 0.26 },
     { x: -SHELF.z, z: SHELF.x, hw: SHELF.d / 2 + 0.04, hd: SHELF.w / 2 + 0.03 },
     { x: -WARDROBE.z, z: WARDROBE.x, hw: 0.34, hd: 0.52 },
+    ...CARTON_SOLIDS,
   ],
 };
 
@@ -58,6 +108,7 @@ export function build(world) {
   turned.className = "prop";
   turned.style.transform = "rotateY(-90deg)";
   world.append(turned);
+  buildCartons(world);
   const north = world.querySelector(".door.north");
   const yellow = document.createElement("img");
   yellow.className = "door-mark";
@@ -232,6 +283,23 @@ function addKeyBooks(world) {
     const frontZ = faceZ - b.out;
     box(world, `key-book ${b.cls}`, SHELF.x + SHELF.w / 2 - centerPx / M, frontZ + b.d / 2, b.w, b.h, b.d, lift);
     left += b.w * M + KEY_GAP_PX;
+  }
+}
+
+// 紙箱：每個箱子包一層轉一點點角度的群組，上蓋中間一條膠帶，側面用麥克筆寫內容
+function buildCartons(world) {
+  for (const c of CARTONS) {
+    const g = document.createElement("div");
+    g.className = "prop";
+    g.style.transform = `translate3d(${c.x * M}px, 0, ${c.z * M}px) rotateY(${c.turn}deg)`;
+    world.append(g);
+    const b = box(g, `carton${c.open ? " open" : ""}`, 0, 0, c.w, c.h, c.d, c.lift);
+    if (c.label) {
+      for (const side of [".south", ".north", ".east", ".west"]) {
+        const f = b.querySelector(`.carton${side}`);
+        if (f) f.dataset.label = c.label;
+      }
+    }
   }
 }
 
