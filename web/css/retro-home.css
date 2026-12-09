@@ -173,7 +173,8 @@
   text-shadow: 0 0 1px #4a2a08;
   line-height: 1;
 }
-.decor.couplet-top span { font-size: 16px; letter-spacing: 0.35em; }
+/* 橫批由右往左讀：字的順序照常寫在 HTML 裡，畫面上強制由右往左排 */
+.decor.couplet-top span { font-size: 16px; letter-spacing: 0.35em; direction: rtl; unicode-bidi: bidi-override; }
 
 /* 紅燈籠：圓胖的燈籠，上下黑色的箍，福字，裡面的燈泡透出紅光 */
 .decor.lantern {
@@ -280,7 +281,9 @@
     linear-gradient(200deg, transparent 55%, #4a6a48 55%),
     linear-gradient(#8ab0c0, #c8b890);
 }
-.decor.calendar-poster b { font: 900 10px var(--serif); color: #9a1a10; margin-top: 4px; letter-spacing: 0.1em; }
+.decor.calendar-poster b { font: 900 10px var(--serif); color: #9a1a10; margin-top: 4px; letter-spacing: 0.1em; white-space: nowrap; }
+/* 臥室那張比較窄（36 公分），字縮一點才放得下一行 */
+.decor.calendar-poster.small b { font-size: 9px; letter-spacing: 0.04em; }
 .decor.calendar-poster i { display: block; width: 100%; flex: 1; margin-top: 3px; background: repeating-linear-gradient(90deg, rgba(40, 30, 20, 0.25) 0 1px, transparent 1px 14.28%); }
 
 /* ---------------------------------------------------------------- 走廊 */
@@ -291,8 +294,28 @@
     radial-gradient(ellipse 40px 60px at 50% 100%, rgba(8, 6, 3, 0.8), transparent 70%) 0 100% / 190px 140px repeat-x,
     radial-gradient(ellipse 16px 44px at 50% 35%, rgba(18, 12, 6, 0.5), transparent 70%) 37px 100% / 130px 140px repeat-x,
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0 2px, transparent 2px 24px) 0 100% / 100% 140px no-repeat,
+    /* 護牆板上積的一層灰 */
+    linear-gradient(rgba(120, 112, 96, 0.14), rgba(120, 112, 96, 0.08)) 0 100% / 100% 140px no-repeat,
     linear-gradient(rgba(74, 53, 34, 0.35), rgba(54, 37, 22, 0.45)) 0 100% / 100% 140px no-repeat,
     var(--tx-wood) 0 100% / 48px 140px repeat-x,
+    /* ---- 上半截灰泥牆的髒污（護牆板是不透明的木紋，蓋在這些上面，所以只會出現在上半截） */
+    /* 天花板下緣被燻黑、積灰 */
+    linear-gradient(180deg, rgba(26, 20, 14, 0.55), rgba(26, 20, 14, 0.18) 9%, transparent 22%),
+    /* 從天花板往下流的水漬：長短、間距都不一樣，免得看起來太整齊 */
+    radial-gradient(ellipse 5px 130px at 50% 0%, rgba(62, 48, 30, 0.6), transparent 85%) 23px 0 / 170px 420px repeat-x,
+    radial-gradient(ellipse 8px 200px at 50% 0%, rgba(72, 56, 34, 0.45), transparent 85%) 97px 0 / 290px 420px repeat-x,
+    radial-gradient(ellipse 3px 70px at 50% 0%, rgba(50, 38, 24, 0.5), transparent 85%) 141px 0 / 230px 420px repeat-x,
+    /* 從天花板滲下來的黃褐色水漬：兩三塊疊在一起，邊緣才不會是整齊的圓 */
+    radial-gradient(ellipse 80px 70px at 50% 0%, rgba(104, 78, 40, 0.3), rgba(104, 78, 40, 0.12) 55%, transparent 72%) 40px 0 / 470px 420px repeat-x,
+    radial-gradient(ellipse 46px 96px at 50% 0%, rgba(92, 68, 36, 0.26), transparent 70%) 95px 0 / 470px 420px repeat-x,
+    radial-gradient(ellipse 60px 40px at 50% 0%, rgba(84, 62, 32, 0.22), transparent 70%) 300px 0 / 610px 420px repeat-x,
+    /* 灰綠色的霉斑 */
+    radial-gradient(ellipse 26px 18px at 50% 50%, rgba(58, 62, 50, 0.4), transparent 70%) 150px 120px / 270px 260px,
+    radial-gradient(ellipse 12px 9px at 50% 50%, rgba(50, 54, 44, 0.45), transparent 70%) 40px 190px / 190px 230px,
+    /* 護牆板上緣那一截最常被手、包包、拖把蹭到，最髒 */
+    linear-gradient(0deg, rgba(44, 34, 22, 0.6), transparent) 0 calc(100% - 147px) / 100% 80px no-repeat,
+    /* 整面牆蒙一層灰 */
+    linear-gradient(rgba(96, 90, 78, 0.16), rgba(96, 90, 78, 0.16)),
     linear-gradient(180deg, transparent 45%, rgba(40, 32, 24, 0.4) 66%),
     radial-gradient(ellipse 60px 44px at 30% 40%, rgba(84, 74, 58, 0.32), transparent 70%) 0 0 / 230px 300px,
     radial-gradient(ellipse 34px 70px at 70% 62%, rgba(70, 60, 46, 0.28), transparent 70%) 0 0 / 370px 330px,

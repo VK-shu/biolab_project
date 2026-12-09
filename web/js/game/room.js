@@ -134,11 +134,20 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   gear.type = "button";
   gear.className = "btn";
   gear.textContent = "設定";
-  hud.append(title, clock, pocket, gear);
+  // 背包獨立在設定旁邊：布背包的圖示加上目前收了幾樣線索，收到新東西時亮一下
+  const bagBtn = document.createElement("button");
+  bagBtn.type = "button";
+  bagBtn.className = "btn hud-bag";
+  bagBtn.setAttribute("aria-label", "背包");
+  bagBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V5.5a3 3 0 0 1 6 0V7"/><path d="M5.5 9.5A2.5 2.5 0 0 1 8 7h8a2.5 2.5 0 0 1 2.5 2.5V19a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2Z"/><path d="M8.5 13.5h7v4h-7z"/></svg><span>背包</span><b class="bag-count" hidden></b>`;
+  const bagCount = bagBtn.querySelector(".bag-count");
+  const hudRight = document.createElement("div");
+  hudRight.className = "hud-right";
+  hudRight.append(bagBtn, gear);
+  hud.append(title, clock, pocket, hudRight);
   const panel = document.createElement("div");
   panel.className = "settings-panel";
   panel.hidden = true;
-  const bagBtn = button("背包");
   const saveBtn = button("存檔");
   const resumeBtn = button("繼續");
   const leaveBtn = button("離開");
@@ -160,7 +169,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   volRow.append(volSlider, volNum);
   const panelNote = document.createElement("p");
   panelNote.className = "settings-note";
-  panel.append(volRow, bagBtn, saveBtn, resumeBtn, leaveBtn, panelNote);
+  panel.append(volRow, saveBtn, resumeBtn, leaveBtn, panelNote);
   const eegMeter = meter("腦波");
   const emgMeter = meter("握力");
   const sig = document.createElement("aside");
@@ -343,6 +352,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   let rhythmSession = null;
   let desktopSession = null;
   let overlayBusy = false;
+  let bagShown = -1;   // 背包按鈕上目前顯示的數字（-1：剛進房間還沒畫過）
   // 玄關收尾：門全開之後不直接切結局，先讓鏡頭自己慢慢往門外推、畫面一路泛白
   let outro = null;
 
@@ -615,6 +625,18 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
     if (clues.has("pencil")) heldItems.push("鉛筆");
     // 只在臥室、走廊顯示（客廳之後東西都在背包裡，手上的香另外畫出來；這裡的「全家福」是臥室那張偽全家福，容易跟碎片搞混）
     pocket.textContent = roomId === "bedroom" || roomId === "corridor" ? heldItems.join(" · ") : "";
+    // 背包按鈕上的數字；收到新東西時按鈕亮一下（剛進房間那一次不算）
+    const owned = CLUES.reduce((n, c) => n + (clues.has(c.id) ? 1 : 0), 0);
+    if (owned !== bagShown) {
+      if (bagShown >= 0 && owned > bagShown) {
+        bagBtn.classList.remove("new");
+        void bagBtn.offsetWidth;
+        bagBtn.classList.add("new");
+      }
+      bagShown = owned;
+      bagCount.textContent = String(owned);
+      bagCount.hidden = !owned;
+    }
     const mark = view.querySelector(".door-mark.green");
     if (mark) mark.classList.toggle("on", flags.stuck);
     const northDoor = view.querySelector(".door.north");
@@ -1179,7 +1201,7 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
         closeSheet();
       }));
     } else {
-      bits.push(note("已收入背包（可在「設定 → 背包」隨時查看）。"));
+      bits.push(note("已收入背包（右上角的「背包」可以隨時查看）。"));
     }
     buttons.push(press("放下", closeSheet));
     fillSheet(bits, buttons);
@@ -1908,7 +1930,14 @@ export function mountRoom(root, save, { source, onLeave, onEnter }) {
   view.addEventListener("pointermove", onPointerMove);
   view.addEventListener("wheel", onWheel, { passive: false });
   gear.addEventListener("click", () => setMenu(!menuOpen));
-  bagBtn.addEventListener("click", openBag);
+  // 背包開著時再按一次就關掉；節奏遊戲、電腦桌面、離開房間的過場中不開
+  bagBtn.addEventListener("click", () => {
+    if (overlayBusy || leaving) return;
+    if (sheetKind === "bag") {
+      closeSheet();
+      if (menuOpen) setMenu(false);
+    } else openBag();
+  });
   saveBtn.addEventListener("click", () => { snapshot(); panelNote.textContent = "已存檔"; });
   resumeBtn.addEventListener("click", () => setMenu(false));
   leaveBtn.addEventListener("click", () => { snapshot(); onLeave(); });

@@ -1882,10 +1882,53 @@
 }
 .fp-hud span { letter-spacing: 0.4em; }
 .fp-hud .btn, .settings-panel { pointer-events: auto; }
+/* 右上角：背包、設定。疊在 .sheet（z-index 6）上面：視窗窄的時候背包清單會伸到右上角，
+   按鈕不能被蓋住，不然沒辦法再按一次背包把它關掉；設定選單也要蓋在清單上面 */
+.hud-right { position: relative; z-index: 7; display: flex; align-items: center; gap: 10px; }
+.hud-bag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 14px;
+  padding-right: 18px;
+}
+.fp-hud .hud-bag span { letter-spacing: normal; }
+.hud-bag svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.hud-bag .bag-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 11px/17px var(--sans);
+  text-align: center;
+}
+.hud-bag .bag-count[hidden] { display: none; }
+/* 收到新線索：按鈕亮兩下 */
+.hud-bag.new { animation: bag-new 0.8s ease-out 2; }
+@keyframes bag-new {
+  0% { box-shadow: 0 0 0 0 rgba(216, 178, 76, 0.75); background: rgba(216, 178, 76, 0.22); }
+  100% { box-shadow: 0 0 0 10px rgba(216, 178, 76, 0); background: transparent; }
+}
 .settings-panel {
   position: absolute;
   top: 64px;
   right: 16px;
+  z-index: 7;
   display: flex;
   flex-direction: column;
   gap: 8px;

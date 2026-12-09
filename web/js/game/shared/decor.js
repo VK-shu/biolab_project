@@ -112,10 +112,12 @@ function parlor(world) {
     wallThing(world, "altar-lamp", W, ALTAR_Z + dz, 0.14, 0.32, 1.5, "west", LAMP_SVG);
     wallThing(world, "lamp-halo", W + 0.003, ALTAR_Z + dz, 0.7, 0.7, 1.3, "west");
   }
-  // 對聯：紅紙金字，有點褪色、邊角翹起
+  // 對聯：紅紙金字，有點褪色、邊角翹起。
+  // 照傳統貼法：面對神明桌，上聯（末字仄聲「遠」）在右、下聯（末字平聲「長」）在左，橫批由右往左讀。
+  // 面向西牆時右手邊是北（z 小的那邊）。
   const couplet = (txt) => `<span>${[...txt].map((c) => `<i>${c}</i>`).join("")}</span>`;
-  wallThing(world, "couplet", W, ALTAR_Z + 1.12, 0.2, 1.15, 1.25, "west", couplet("祖德流芳遠"));
-  wallThing(world, "couplet", W, ALTAR_Z - 1.12, 0.2, 1.15, 1.25, "west", couplet("宗功世澤長"));
+  wallThing(world, "couplet", W, ALTAR_Z - 1.12, 0.2, 1.15, 1.25, "west", couplet("祖德流芳遠"));
+  wallThing(world, "couplet", W, ALTAR_Z + 1.12, 0.2, 1.15, 1.25, "west", couplet("宗功世澤長"));
   wallThing(world, "couplet-top", W, ALTAR_Z, 0.9, 0.2, 2.5, "west", "<span>慎終追遠</span>");
 
   // 天花板垂下的兩盞紅燈籠（在神明桌前面一點，不擋到跪下時往上看的視線）
