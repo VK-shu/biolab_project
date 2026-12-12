@@ -1,54 +1,35 @@
 \section{EEG Cognitive State Classification}\label{sec:eeg}
-This part builds on the classifier developed in Exp3. The goal is to reliably detect two cognitive states (relax and focus) from single-channel EEG, and to deploy the best-performing classifier, or a simplified real-time version of it, as a control input for the game.
+This part builds on the classifier developed in Exp3. The goal is to detect two cognitive states (relax and focus) from single-channel EEG and deploy the best classifier as a real-time control input for the game.
 
 \subsection{Dataset and Environment}
 \begin{itemize}[leftmargin=*]
-    \item \textbf{Data source}: the anonymized course dataset \texttt{bci\_dataset\_115-1\_anon}, containing 21 subjects (S01--S21).
-    \item \textbf{Signal type}: single-channel EEG from the BrainLink dry electrode at Fp1, sampled at 512~Hz.
-    \item \textbf{Recording protocol}: interleaved Relax $\rightarrow$ Focus $\rightarrow$ Stroop blocks, 10 rounds per subject. Each file is one 20-second block (about 10240 samples), giving 30 files per subject. Relax is resting with eyes closed; Focus is watching a static dot on the screen and pressing a key when it dims; Stroop is answering the ink colour of incongruent colour words with keys \cite{stroop1935studies}.
-    \item \textbf{Labels}: file name format \texttt{studentID\_class\_round.txt}, where \texttt{\_1\_} = Relax (label 0), \texttt{\_2\_} = Focus (label 1) and \texttt{\_3\_} = Stroop.
-    \item \textbf{Excluded subjects and classes}: \textbf{class 3 (Stroop) is excluded for every subject, S01--S21} (i.e.\ S01-3, S02-3, \ldots, S21-3); only classes 1 and 2 are used. \textbf{No subject was excluded}; all 21 subjects are used for training and evaluation. The reasons for dropping Stroop are given in \secref{sec:eeg_states}.
-    \item \textbf{Amount of data}: each 20~s file is cut into 4~s windows with a 1~s step, which gives 7135 windows from 21 subjects $\times$ 20 files.
-    \item \textbf{Environment}: Python managed via \texttt{uv}, with NumPy, SciPy and scikit-learn \cite{pedregosa2011scikit}. The training script is \texttt{src/tools/train\_eeg.py}; the comparison of the four models is \texttt{src/tools/compare\_eeg\_models.py} (code structure in Appendix~\ref{app:app01}).
+    \item \textbf{Data}: the anonymized course dataset \texttt{bci\_dataset\_115-1\_anon}, 21 subjects (S01--S21, three from each of the seven groups of the course), single-channel BrainLink EEG at Fp1, 512~Hz. Each subject recorded 10 rounds of interleaved Relax (eyes closed), Focus (watching a static dot and pressing a key when it dims) and Stroop \cite{stroop1935studies} blocks of 20~s. The file names \texttt{studentID\_class\_round.txt} give the class (\texttt{\_1\_} Relax, \texttt{\_2\_} Focus, \texttt{\_3\_} Stroop).
+    \item \textbf{Excluded subjects and classes}: \textbf{class 3 (Stroop) is excluded for every subject, S01--S21} (S01-3, S02-3, \ldots, S21-3), for the reasons in \secref{sec:eeg_states}. \textbf{No subject was excluded.}
+    \item \textbf{Amount of data}: 4~s windows with a 1~s step give 17 windows per file and 7135 windows in total (five files are slightly shorter than 10240 samples and give 16).
+    \item \textbf{Environment}: Python (\texttt{uv}), NumPy, SciPy and scikit-learn \cite{pedregosa2011scikit}. No data beyond the course dataset were used for training. The player's calibration recording in the game (\secref{sec:eeg_realtime}) only personalizes the model for that player.
 \end{itemize}
-The population model deployed in the game is trained on the course dataset only; no additional data were added. During the calibration at the start of the game the player records a short EEG segment (\secref{sec:eeg_realtime}). This segment is only used to normalize the features and train a personal model for that player; it is not added to the training set.
 
 \subsection{EEG States Used for Control}\label{sec:eeg_states}
-The game uses only two states, relax and focus, and we train a binary classifier instead of the three-class model of Exp3, for three reasons:
+We train a binary relax/focus classifier instead of the three-class model of Exp3, for three reasons.
 \begin{enumerate}[leftmargin=*]
-    \item \textbf{Can the player produce the state naturally during the game?} Relax (eyes closed, thinking of nothing) and focus (fixating a point) fit directly into the story: staring at a red dot in the dark makes text appear, and closing the eyes in prayer drives the monster away. The Stroop state requires reading colour words and answering with keys, which cannot be done during play without interrupting the game.
-    \item \textbf{Much of the separability of Stroop comes from movement.} In Exp3, Stroop was the easiest of the three classes (recall 0.867), but it also had by far the largest amplitude and kurtosis, which we attributed to eye movements during reading and muscle activity during key presses. These artifacts do not occur in the game, so Stroop would not be a reliable control state.
-    \item \textbf{The two-class contrast is the most direct one.} Relax and focus show opposite trends in the $\alpha$, $\theta$ and $\beta$ bands \cite{klimesch1999eeg, pope1995biocybernetic}, and in the game they correspond to two opposite actions (close the eyes and stop vs.\ open the eyes and stare), which players understand easily.
+    \item \textbf{Natural in the game}: relax (eyes closed) and focus (fixating a point) fit the story directly. Staring at a red dot in the dark makes text appear, and closing the eyes in prayer drives the monster away. Stroop requires reading words and pressing keys, which would interrupt play.
+    \item \textbf{Stroop is separable mostly through movement}: in Exp3 it was the easiest class (recall 0.867), but it also had by far the largest amplitude and kurtosis, which we attributed to eye movements and key presses. These artifacts do not occur in the game.
+    \item \textbf{A clear contrast}: relax and focus show opposite trends in the $\alpha$, $\theta$ and $\beta$ bands \cite{klimesch1999eeg, pope1995biocybernetic} and map to two opposite, easily understood actions.
 \end{enumerate}
 
 \subsection{Data Preprocessing and Feature Engineering}\label{sec:eeg_features}
-Preprocessing and features follow the final pipeline of Exp3; the code is in \texttt{src/processing/eeg\_features.py}. Offline training and real-time prediction call the same function, so both compute exactly the same features, and all four models in the comparison use the same features.
+Preprocessing and features follow the final pipeline of Exp3. Offline training and real-time prediction call the same function, and all four compared models use the same features.
 \begin{itemize}[leftmargin=*]
-    \item \textbf{Data segmentation}:
-        \begin{itemize}
-            \item Window length 4~s (2048 samples). For training, one window per second (75\% overlap); in the game, one update every 0.5~s (87.5\% overlap).
-            \item 4~s is a compromise between accuracy and reaction time. Early in development we compared window lengths with the same LOSO procedure (auto-selected model): 2~s gave 0.748, 4~s 0.777 and 8~s 0.789 (our development notes of 14 Nov.\ in \texttt{docs/notes/} of the repository). 8~s adds only 1.2 percentage points but makes the game react much later to a change of state, while 2~s is clearly worse. The 3--10~s sweep in Exp3 showed the same trend.
-        \end{itemize}
-    \item \textbf{Preprocessing pipeline} (per window):
-        \begin{enumerate}
-            \item Subtract the window mean to remove the DC offset.
-            \item 60~Hz IIR notch filter ($Q=30$), zero-phase.
-            \item 1--45~Hz fourth-order Butterworth band-pass filter, zero-phase.
-        \end{enumerate}
-    \item \textbf{Feature engineering} (32 features):
-        \begin{itemize}
-            \item Inside each 4~s window, a 1~s sub-window slides with a 0.25~s step (13 sub-windows). For each sub-window a Welch PSD \cite{welch1967use} is computed, and 8 values are taken: the relative power of $\alpha$ (8--13~Hz), $\theta$ (4--8~Hz), low $\beta$ (13--20~Hz) and high $\beta$ (20--30~Hz), $\log(\theta/\beta)$, $\log(\alpha/\beta)$, and in the time domain the log standard deviation and the kurtosis.
-            \item The mean, standard deviation, 90th percentile and maximum of these 8 values over the 13 sub-windows give $8 \times 4 = 32$ features. Describing the distribution over sub-windows keeps short events such as $\alpha$ bursts, which would be averaged away by a single spectrum of the whole window.
-            \item Relative powers and ratios are used instead of absolute powers to reduce the effect of dry-electrode contact and gain differences; ratios of the $\theta$, $\alpha$ and $\beta$ bands are commonly used as engagement indices \cite{pope1995biocybernetic}.
-            \item \textbf{No feature selection}: all 32 features are used. In Exp3, selecting $k$ = 8, 15 or 20 features lowered the accuracy in every case.
-        \end{itemize}
-    \item \textbf{Normalization}: every subject is z-scored with the mean and standard deviation of their own features (no labels are used). In the ablation of Exp3 this step alone added about 12.5 percentage points. In the game the same statistics come from the player's own calibration recording.
+    \item \textbf{Segmentation}: 4~s windows (2048 samples), one per second for training (75\% overlap) and one update every 0.5~s in the game. In an earlier LOSO comparison (auto-selected model), 2~s windows were clearly worse (0.748) and 8~s windows only slightly better (0.789) than 4~s (0.777), while making the game react much later. The 3--10~s sweep in Exp3 showed the same trend.
+    \item \textbf{Preprocessing} (per window): mean removal, a 60~Hz notch ($Q=30$) and a 1--45~Hz fourth-order Butterworth band-pass, both zero-phase.
+    \item \textbf{Features} (32): a 1~s sub-window slides through the window with a 0.25~s step (13 sub-windows). For each sub-window a Welch PSD \cite{welch1967use} gives the relative power of $\alpha$ (8--13~Hz), $\theta$ (4--8~Hz), low $\beta$ (13--20~Hz) and high $\beta$ (20--30~Hz) together with $\log(\theta/\beta)$ and $\log(\alpha/\beta)$, and the time domain adds the log standard deviation and the kurtosis. The mean, standard deviation, 90th percentile and maximum of these 8 values over the sub-windows give $8\times4=32$ features, which keeps short events such as $\alpha$ bursts. Relative powers and ratios reduce the effect of electrode contact and gain \cite{pope1995biocybernetic}. \textbf{No feature selection} is used, because in Exp3 keeping 8, 15 or 20 features always lowered the accuracy.
+    \item \textbf{Normalization}: each subject is z-scored with their own feature statistics, which needs no labels. In the Exp3 ablation this step alone added about 12.5 percentage points. In the game the statistics come from the player's calibration.
 \end{itemize}
 
 \subsection{Model Design and Comparison}
-The course requires a comparison of an MLP, an SVM, a random forest and one self-selected model. Our self-selected model is the shrinkage LDA, which was the best model in Exp3 and is the model actually deployed in the game. LDA assumes that the two classes share one covariance matrix, which gives a linear decision boundary. When the number of features is not small relative to the number of samples, the sample covariance is poorly estimated; shrinkage uses the Ledoit--Wolf method \cite{ledoit2004well} to decide automatically how far to shrink the covariance towards a diagonal matrix. This is the approach the BCI literature often recommends for small, highly variable EEG datasets \cite{lotte2018review, blankertz2011single}.
+Our self-selected model is the shrinkage LDA, the best model in Exp3 and the one deployed in the game. LDA assumes a shared covariance matrix and gives a linear boundary. The Ledoit--Wolf method \cite{ledoit2004well} decides automatically how far to shrink the poorly estimated covariance towards a diagonal matrix, an approach recommended for small, variable EEG datasets \cite{lotte2018review, blankertz2011single}.
 
-We note that \textbf{only the shrinkage LDA was implemented during the project; the comparison with the other three models was run afterwards, while writing this report} (\texttt{src/tools/compare\_eeg\_models.py}). It uses the same features, normalization and LOSO folds as the training script and only replaces the classifier. The settings of all models were fixed before the run, and no hyperparameter was tuned on the test subjects (\tabref{tab:model_hyperparams}). For every subject, the LDA result is identical to the original evaluation report of the training script (\texttt{models/eeg\_lda\_report.txt}), which confirms that the comparison uses the same procedure.
+\textbf{Only the shrinkage LDA was implemented during the project, and the comparison with the other three models was run afterwards for this report.} It uses the same features, normalization and LOSO folds and only replaces the classifier. All settings were fixed beforehand and nothing was tuned on the test subjects (\tabref{tab:model_hyperparams}). The LDA results match the original evaluation of the training script for every subject.
 
 \begin{table}[!htb]
     \centering
@@ -59,40 +40,38 @@ We note that \textbf{only the shrinkage LDA was implemented during the project; 
         \toprule
         \textbf{Model} & \textbf{Final Setting} & \textbf{Justification} \\
         \midrule
-        MLP & \makecell[l]{hidden layers (64, 32), ReLU, Adam\\L2 $\alpha=10^{-3}$, early stopping\\\texttt{max\_iter}=500} & In Exp3 the L2 strength changed the accuracy by less than 1 point and two to four hidden layers differed by about 4 points. We use a medium-sized two-layer network with early stopping against over-fitting. \\
+        MLP & \makecell[l]{hidden (64, 32), ReLU, Adam\\L2 $\alpha=10^{-3}$, early stopping} & Medium-sized network. In Exp3 the depth changed the accuracy by about 4 points and L2 by less than 1. \\
         \addlinespace
-        SVM & RBF, $C=1$, $\gamma$=\texttt{scale} & scikit-learn defaults. In Exp3, $C=0.01$ was best on our three members, but that value was chosen on the test subjects, so we did not reuse or re-tune it here to avoid an optimistic result. \\
+        SVM & RBF, $C=1$, $\gamma$=\texttt{scale} & scikit-learn defaults. The best $C$ of Exp3 was chosen on the test subjects, so it was not reused. \\
         \addlinespace
-        Random Forest & 300 trees, unlimited depth & In Exp3, going from 50 to 500 trees only raised the accuracy from 0.737 to 0.749; we take 300. Exp3 also found a depth limit of 5 slightly better, but that was again chosen on the test subjects. \\
+        Random Forest & 300 trees, unlimited depth & In Exp3, 50 to 500 trees only changed the accuracy from 0.737 to 0.749. \\
         \addlinespace
-        Shrinkage LDA (self-selected) & \texttt{solver=lsqr}, \texttt{shrinkage=auto} & Ledoit--Wolf chooses the regularization from the data, so nothing has to be tuned; best model in Exp3; the linear model is stored as a weight vector, and real-time inference is one dot product. \\
+        Shrinkage LDA (self-selected) & \texttt{lsqr}, \texttt{shrinkage=auto} & Regularization chosen from the data, best in Exp3, and real-time inference is one dot product. \\
         \addlinespace
-        Shared settings & \makecell[l]{4~s windows, 32 features\\subject-wise z-score} & All four models use exactly the same features and LOSO folds, so the comparison is fair. \\
+        Shared & 4~s windows, 32 features, z-score & Same features and folds for all models. \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
 \subsection{Post-processing}
-\textbf{Not used} in the offline evaluation: every 4~s window is classified independently, and we report single-window accuracy. In the game, thresholds and accumulate/decay meters after the classifier stabilize the control (\secref{sec:eeg_realtime}).
+\textbf{Not used} offline. Every window is classified independently, and we report single-window accuracy. In the game, thresholds and accumulating meters stabilize the control (\secref{sec:eeg_realtime}).
 
 \subsection{Offline Performance Evaluation Method}
-We use Leave-One-Subject-Out (LOSO) cross-validation with 21 folds. In each fold one subject is held out for testing, and all data of the remaining 20 subjects (each z-scored with their own statistics) are used for training. To mimic the game, where a player first calibrates and then plays, the held-out subject is split in time: the first 3 rounds (about 60~s per class) are only used to compute the mean and standard deviation for normalization, and rounds 4--10 are used for testing (4995 windows in total). The test data are therefore never used in any fitting. The reported standard deviation is the (population) standard deviation of the 21 fold accuracies, so it reflects the differences between subjects.
-
-With the same split we also evaluate personalization of the LDA. The \emph{personal model} is trained only on the first 3 rounds of the held-out subject. The \emph{auto-selected model} follows the calibration in the game and chooses between the population and the personal model by their accuracy on the first 3 rounds (estimated for the personal model by cross-validation over rounds).
+We use LOSO cross-validation with 21 folds. In each fold one subject is held out, and all data of the other 20 subjects are used for training. To mimic the game, where a player first calibrates and then plays, the first 3 rounds of the held-out subject are only used for its normalization statistics, and rounds 4--10 are the test data (4995 windows). The reported standard deviation is over the 21 folds. With the same split we evaluate personalization. The \emph{personal model} is trained only on the first 3 rounds of the held-out subject, and the \emph{auto-selected model} chooses between the population and the personal model by their accuracy on those rounds, as the game calibration does.
 
 \subsection{Offline Results}
-\figref{fig:eeg_offline_results} shows the LOSO results of the four models, \tabref{tab:eeg_summary} is an excerpt of the program output, and the per-subject numbers are listed in Appendix~\ref{app:app02}.
+\figref{fig:eeg_offline_results} and \tabref{tab:eeg_summary} show the LOSO results of the four models, and the per-subject numbers are in Appendix~\ref{app:app02}.
 
 \begin{figure}[!htb]
     \centering
     \includegraphics[width=\linewidth]{27_eeg_model_comparison.pdf}
-    \caption{LOSO results for relax vs.\ focus on the course dataset (21 subjects): (a) mean accuracy of the four models (error bars: standard deviation across subjects); (b) accuracy per held-out subject; (c) confusion matrix of the shrinkage LDA (number of windows); (d) the same confusion matrix normalized per row (true class). The dashed line is chance (0.50).}
+    \caption{LOSO results for relax vs.\ focus (21 subjects). (a) Mean accuracy (error bars show the SD across subjects). (b) Accuracy per held-out subject. (c) Confusion matrix of the shrinkage LDA in windows. (d) The same matrix normalized per true class. The dashed line marks chance (0.50).}
     \label{fig:eeg_offline_results}
 \end{figure}
 
 \begin{table}[!htb]
 \centering
-\caption{Output of the LOSO comparison of the four models (excerpt of \texttt{models/eeg\_model\_comparison.txt}).}
+\caption{Output of the LOSO comparison of the four models (excerpt).}
 \label{tab:eeg_summary}
 \footnotesize
 \begin{minipage}{0.9\linewidth}
@@ -126,39 +105,32 @@ Focus          758    1739
 \begin{figure}[!htb]
     \centering
     \includegraphics[width=\linewidth]{26_eeg_loso_per_subject.pdf}
-    \caption{Effect of personalizing the shrinkage LDA (LOSO, per held-out subject). Population model: trained on the other 20 subjects and normalized with the first 3 rounds of the held-out subject; personal model: trained only on those first 3 rounds; auto-selected: chooses between the two by their accuracy on the first 3 rounds, as the game calibration does. Rounds 4--10 are the test data in all cases.}
+    \caption{Personalization of the shrinkage LDA (LOSO, per held-out subject, tested on rounds 4--10). The population model is trained on the other 20 subjects, the personal model only on the first 3 rounds of the held-out subject, and the auto-selected model is the better of the two on those first 3 rounds, as in the game calibration.}
     \label{fig:eeg_personal}
 \end{figure}
 
-The three LDA variants reach a mean accuracy of 0.743 $\pm$ 0.192 (population), 0.760 $\pm$ 0.165 (personal) and 0.777 $\pm$ 0.153 (auto-selected) (\figref{fig:eeg_personal}). Auto-selection raises the worst subject from 0.353 to 0.571 and lowers the number of subjects below 0.60 from 6 to 3.
+The three LDA variants reach 0.743 $\pm$ 0.192 (population), 0.760 $\pm$ 0.165 (personal) and 0.777 $\pm$ 0.153 (auto-selected) (\figref{fig:eeg_personal}). Auto-selection raises the worst subject from 0.353 to 0.571 and lowers the number of subjects below 0.60 from 6 to 3.
 
 \subsection{Result Analysis}\label{sec:eeg_analysis}
 \begin{itemize}[leftmargin=*]
-    \item \textbf{Model comparison}: the mean accuracies of the four models lie within 2.4 percentage points (0.719--0.743), far less than the standard deviation across subjects (about 0.17--0.19); with 21 folds this difference does not show that one model is clearly better. The LDA has the highest mean, consistent with Exp3 (three classes, three members: LDA 0.825, SVM 0.811, MLP 0.795, RF 0.751). We think that after subject-wise normalization the two classes are roughly linearly separable in these 32 features, so the nonlinear models have little extra to learn and are more prone to over-fit because the training and test subjects differ in distribution (the median of the MLP, 0.664, is clearly below the other three). What really makes the LDA the right choice is deployment: one fold trains in 0.03~s (more than 2~s for the SVM and RF), inference is a single dot product, the whole model is 32 weights and a bias that can be evaluated with plain NumPy in the game, and a personal model can be retrained on the spot during calibration.
-    \item \textbf{Comparison with Exp3}: the accuracy here is lower than in Exp3, but the two are not directly comparable. Exp3 was a three-class problem with three subjects and 8~s segments, and its hyperparameters were selected on the same three subjects; here the problem has two classes, 21 subjects and 4~s windows, and only the first 3 rounds of each held-out subject are used for normalization (Exp3 z-scored each subject with all of their data).
-    \item \textbf{Inter-subject variability}: \figref{fig:eeg_offline_results}(b) shows that S02, S15 and S18 are classified almost perfectly, while S03 and S06 fall below chance (LDA 0.441 and 0.353), and the four models agree closely on each subject. The difficulty therefore lies in the subject's signal (for example electrode contact, or individual spectral characteristics that differ strongly from the population model), not in a particular classifier. A personal model raises S06 from 0.353 to 0.794 (\figref{fig:eeg_personal}), so personal calibration matters most for such subjects; on the other hand, the personal model is worse than the population model for S14 and S17, which is why the game uses auto-selection rather than always the personal model.
-    \item \textbf{Confusion matrix}: the LDA has a recall of 0.790 for relax and 0.696 for focus, and ``true focus predicted as relax'' (758 windows) is more frequent than the opposite (524 windows). For the game this means that levels asking for focus fill more slowly than levels asking for relaxation, which are more reliable. All focus puzzles therefore use an accumulate/decay meter, so that a short misclassification only moves the progress back a little instead of requiring a run of correct windows.
-    \item \textbf{Method effectiveness}: the largest effect on the result comes from normalization and personalization, not from the choice of classifier. In the Exp3 ablation, subject-wise z-scoring alone added 12.5 points; here personalization (auto-selection) adds 3.4 points on average and 21.8 points for the worst subject, while changing the classifier makes a difference of at most 2.4 points.
+    \item \textbf{Model comparison}: the four means lie within 2.4 percentage points (0.719--0.743), far less than the spread across subjects (SD 0.17--0.19), so no model is clearly better. The LDA has the highest mean, as in Exp3. After subject-wise normalization the two classes seem roughly linearly separable, so the nonlinear models gain little and over-fit more easily to the training subjects (the MLP median, 0.664, is clearly lower). The accuracy is lower than in Exp3, but Exp3 was a three-class problem on three subjects with 8~s segments and hyperparameters chosen on those subjects, so the numbers are not directly comparable.
+    \item \textbf{Inter-subject variability}: S02, S15 and S18 are classified almost perfectly, while S03 and S06 fall below chance, and the four models agree closely on each subject (\figref{fig:eeg_offline_results}(b)). The difficulty therefore lies in the subject's signal, not in the classifier. A personal model raises S06 from 0.353 to 0.794 but is worse than the population model for S14 and S17, which is why the game selects between the two.
+    \item \textbf{Confusion matrix}: recall is 0.790 for relax and 0.696 for focus, and true focus is more often predicted as relax (758 windows) than the reverse (524). Focus puzzles therefore fill more slowly, so they use an accumulating meter that tolerates short misclassifications.
+    \item \textbf{What matters most}: normalization and personalization matter more than the classifier. Subject-wise z-scoring added 12.5 points in Exp3, and auto-selection adds 3.4 points on average (21.8 for the worst subject), while changing the classifier changes at most 2.4 points.
 \end{itemize}
 
 \subsection{From Offline Model to Real-time Prediction}\label{sec:eeg_realtime}
 \begin{itemize}[leftmargin=*]
-    \item \textbf{Model selection for deployment}: shrinkage LDA, for the reasons above: its accuracy is on par with the other models, its training and inference cost is the lowest, its output is a smooth probability, and it can be retrained during calibration. The course asks for ``the best classifier from Exp3 or a simplified real-time version of it''; the LDA is both.
-    \item \textbf{Model loading}: after training with scikit-learn, the mean and scale of the StandardScaler and the weights and bias of the LDA are saved as JSON (\texttt{models/eeg\_lda.json}). At run time the game computes $p_\text{focus} = \sigma\big(\mathbf{w}^\top \tilde{\mathbf{x}} + b\big)$ with NumPy only ($\tilde{\mathbf{x}}$ are the normalized features and $\sigma$ the logistic function), without loading scikit-learn; a unit test checks that the output differs from scikit-learn's \texttt{predict\_proba} by less than $10^{-9}$.
-    \item \textbf{Sliding window}: the incoming 512~Hz Fp1 signal is buffered; every 0.5~s the features and $p_\text{focus}$ are computed from the last 4~s (2048 samples).
-    \item \textbf{Calibration} (\figref{fig:calibration}): before playing, the player records ``eyes closed, relax'' for 22~s, ``eyes open, mind wandering'' for 16~s and ``focus on the red dot'' for 22~s. The relax and focus segments give the player's feature mean and standard deviation, and the population model is compared with a personal model (3-fold cross-validation over time) on these two segments; the better one is used. A warning is shown if the estimated accuracy is below 0.65.
-    \item \textbf{Decision stabilization}:
-        \begin{enumerate}
-            \item \textbf{Two thresholds}: the player counts as focused when $p_\text{focus} \ge 0.72$ and as relaxed when $p_\text{focus} \le 0.45$, with a dead zone in between. After calibration, personal thresholds are used: the focus threshold is the midpoint of the mean $p_\text{focus}$ of the mind-wandering and focus segments plus 0.04 (limited to 0.72--0.90), and the relax threshold is the mean of the relax segment plus 0.12 (limited to 0.30--0.50).
-            \item \textbf{Accumulate/decay meters}: the classifier output itself is not smoothed. The game accumulates progress while the condition holds and lets it fall back more slowly when it does not. For example, the focus puzzle in the bedroom needs about 3.2~s of accumulated focus and falls back at 1/5 of that rate, and the prayer in the living room needs 7~s of accumulated relaxation and falls back at 0.5 times the rate. This is effectively an integration of the classifier output over time, which absorbs single misclassified windows.
-            \item \textbf{Only when needed}: $p_\text{focus}$ is only used while a level asks for EEG input (e.g.\ while the player is looking at the red dot); at all other times the EEG does not affect the game.
-        \end{enumerate}
-    \item \textbf{BrainLink built-in indices}: the headband also sends the vendor's attention and meditation values. The program receives them but \textbf{does not use them for control}; the game only uses our own classifier.
+    \item \textbf{Model selection}: we deploy the shrinkage LDA. Its accuracy is on par with the others, but one fold trains in 0.03~s (more than 2~s for SVM and RF), its output is a smooth probability, and the whole model is 32 weights and a bias, so a personal model can be retrained during calibration.
+    \item \textbf{Model loading}: the scaler statistics and the LDA weights are saved as JSON. At run time $p_\text{focus} = \sigma(\mathbf{w}^\top \tilde{\mathbf{x}} + b)$ is computed with NumPy only, where $\tilde{\mathbf{x}}$ are the normalized features and $\sigma$ is the logistic function. A unit test checks that it matches scikit-learn within $10^{-9}$.
+    \item \textbf{Sliding window}: every 0.5~s, features and $p_\text{focus}$ are computed from the last 4~s of the 512~Hz stream.
+    \item \textbf{Calibration} (\figref{fig:calibration}): the player records ``eyes closed, relax'' (22~s), ``eyes open, mind wandering'' (16~s) and ``focus on the red dot'' (22~s). The relax and focus segments give the normalization statistics and decide between the population and a personal model (3-fold cross-validation over time). A warning is shown if the estimated accuracy is below 0.65.
+    \item \textbf{Decision stabilization}: three mechanisms keep the control stable. First, two thresholds with a dead zone decide the state, by default focus at $p_\text{focus} \ge 0.72$ and relax at $p_\text{focus} \le 0.45$, and after calibration personal thresholds are used, with the focus threshold placed between the mind-wandering and focus segments. Second, the game accumulates progress while the condition holds and lets it fall back more slowly (\tabref{tab:control_mapping}), which integrates the classifier output over time. Third, $p_\text{focus}$ only matters while a level asks for EEG input. The BrainLink's built-in attention and meditation values are received but not used.
 \end{itemize}
 
 \begin{figure}[!htb]
     \centering
     \includegraphics[width=0.85\linewidth]{24_calibration.jpg}
-    \caption{Calibration menu at the start of the game (captured in simulation mode; the game interface is in Chinese). The player ticks the parts to record: EMG (relax 5~s, maximum grip 5~s), deliberate blinks, natural blinks, and EEG (eyes closed relax, eyes open mind wandering, focus on the red dot). Parts that are not recorded keep the previous calibration file, or the default thresholds if there is none.}
+    \caption{Calibration menu at the start of the game. The player ticks the parts to record, namely EMG (relax 5~s, maximum grip 5~s), deliberate blinks, natural blinks, and EEG (eyes closed relax, eyes open mind wandering, focus on the red dot). Parts not recorded keep the previous calibration or the defaults.}
     \label{fig:calibration}
 \end{figure}

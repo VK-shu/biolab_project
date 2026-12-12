@@ -30,10 +30,11 @@ INK, INK2, GRID = "#191919", "#666666", "#e5e5e5"
 
 plt.rcParams["font.family"] = ["Segoe UI", "DejaVu Sans"]   # 報告改用英文（12/09）
 plt.rcParams["axes.unicode_minus"] = False
+plt.rcParams["font.size"] = 12
 fig = plt.figure(figsize=(10, 7.2), dpi=300)
-outer = fig.add_gridspec(2, 1, height_ratios=[1, 1], hspace=0.42)
+outer = fig.add_gridspec(2, 1, height_ratios=[1, 1], hspace=0.62)
 top = outer[0].subgridspec(1, 2, width_ratios=[1, 2.4], wspace=0.22)
-bottom = outer[1].subgridspec(1, 4, width_ratios=[0.35, 1, 1, 0.35], wspace=0.45)
+bottom = outer[1].subgridspec(1, 4, width_ratios=[0.25, 1, 1, 0.25], wspace=0.6)
 
 
 def tidy(ax):
@@ -42,7 +43,7 @@ def tidy(ax):
         ax.spines[side].set_visible(False)
     for side in ("left", "bottom"):
         ax.spines[side].set_color("#999999")
-    ax.tick_params(labelsize=8, colors=INK)
+    ax.tick_params(labelsize=11, colors=INK)
 
 
 # (a) 平均準確度
@@ -53,12 +54,12 @@ x = np.arange(len(models))
 ax.bar(x, means, width=0.62, color=[COLORS[m] for m in models], zorder=3)
 ax.errorbar(x, means, yerr=stds, fmt="none", ecolor=INK2, elinewidth=1, capsize=3, zorder=4)
 for i, v in enumerate(means):
-    ax.text(i, 0.04, f"{v:.3f}", ha="center", va="bottom", fontsize=8, color="#ffffff" if models[i] != "LDA" else INK, zorder=5)
+    ax.text(i, 0.04, f"{v:.3f}", ha="center", va="bottom", fontsize=10, color="#ffffff" if models[i] != "LDA" else INK, zorder=5)
 ax.axhline(0.5, color=INK2, linestyle="--", linewidth=1, zorder=4)
 ax.set_xticks(x, [LABEL[m].replace("Shrinkage ", "") for m in models])
 ax.set_ylim(0, 1.0)
-ax.set_ylabel("Mean accuracy (± SD across subjects)", fontsize=8, color=INK)
-ax.set_title("(a) Mean accuracy of the four models", fontsize=9, color=INK, loc="left")
+ax.set_ylabel("Mean accuracy (± SD)", fontsize=12, color=INK)
+ax.set_title("(a) Mean accuracy", fontsize=13, color=INK, loc="left")
 tidy(ax)
 
 # (b) 每位受試者
@@ -70,12 +71,12 @@ for k, m in enumerate(models):
     acc = [data["per_subject"][m][s] for s in subjects]
     ax.scatter(xs + offs[k], acc, s=14, marker=markers[m], color=COLORS[m], edgecolors="none", label=LABEL[m], zorder=3)
 ax.axhline(0.5, color=INK2, linestyle="--", linewidth=1, zorder=2, label="Chance 0.50")
-ax.set_xticks(xs, subjects, fontsize=7)
+ax.set_xticks(xs, subjects, fontsize=10, rotation=90)
 ax.set_xlim(-0.6, len(subjects) - 0.4)
 ax.set_ylim(0.2, 1.02)
-ax.set_ylabel("Single-window accuracy", fontsize=8, color=INK)
-ax.set_title("(b) Accuracy per held-out subject", fontsize=9, color=INK, loc="left")
-ax.legend(loc="lower left", ncol=5, frameon=False, fontsize=7, bbox_to_anchor=(0, -0.32))
+ax.set_ylabel("Single-window accuracy", fontsize=12, color=INK)
+ax.set_title("(b) Per held-out subject", fontsize=13, color=INK, loc="left")
+ax.legend(loc="lower left", ncol=5, frameon=False, fontsize=11, bbox_to_anchor=(0, -0.40), handletextpad=0.3, columnspacing=1.2)
 tidy(ax)
 
 
@@ -87,19 +88,19 @@ def confusion(ax, mat, title, fmt):
             v = mat[i, j]
             dark = v > (mat.max() if fmt == "d" else 1) * 0.55
             ax.text(j, i, f"{v:d}" if fmt == "d" else f"{v:.3f}", ha="center", va="center",
-                    fontsize=9, color="#ffffff" if dark else INK)
-    ax.set_xticks([0, 1], ["Relax", "Focus"], fontsize=8)
-    ax.set_yticks([0, 1], ["Relax", "Focus"], fontsize=8)
-    ax.set_xlabel("Predicted", fontsize=8, color=INK)
-    ax.set_ylabel("True", fontsize=8, color=INK)
-    ax.set_title(title, fontsize=9, color=INK, loc="left")
+                    fontsize=13, color="#ffffff" if dark else INK)
+    ax.set_xticks([0, 1], ["Relax", "Focus"], fontsize=12)
+    ax.set_yticks([0, 1], ["Relax", "Focus"], fontsize=12)
+    ax.set_xlabel("Predicted", fontsize=12, color=INK)
+    ax.set_ylabel("True", fontsize=12, color=INK)
+    ax.set_title(title, fontsize=13, color=INK, loc="left")
     for side in ax.spines.values():
         side.set_visible(False)
 
 
 cm = np.array(data["confusion"][best])
-confusion(fig.add_subplot(bottom[0, 1]), cm, f"(c) {LABEL[best]} confusion matrix (counts)", "d")
-confusion(fig.add_subplot(bottom[0, 2]), cm / cm.sum(axis=1, keepdims=True), f"(d) {LABEL[best]} confusion matrix (row-normalized)", "f")
+confusion(fig.add_subplot(bottom[0, 1]), cm, "(c) LDA confusion (counts)", "d")
+confusion(fig.add_subplot(bottom[0, 2]), cm / cm.sum(axis=1, keepdims=True), "(d) LDA confusion (row-normalized)", "f")
 
 fig.savefig(OUT.with_suffix(".png"), bbox_inches="tight")
 fig.savefig(OUT.with_suffix(".pdf"), bbox_inches="tight")

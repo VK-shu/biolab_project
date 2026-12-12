@@ -1,5 +1,5 @@
 \section{Source Code and How to Run It}\label{app:app01}
-The complete source code is on GitHub: \url{https://github.com/VK-shu/biolab_project}. The main folders are:
+The complete source code is on GitHub: \url{https://github.com/VK-shu/biolab_project}. The demonstration video is on YouTube: \url{https://youtu.be/dnwBHd3T9Jc}. The main folders are listed below.
 \begin{itemize}[leftmargin=*]
     \item \texttt{src/signals/}: device readers (BrainLink, EMG serial port, simulated signals) and \texttt{SampleClock}.
     \item \texttt{src/processing/}: EEG features (\texttt{eeg\_features.py}), real-time LDA (\texttt{eeg\_state.py}), EMG envelope and grip detection (\texttt{emg.py}), blink detection (\texttt{blink.py}).
@@ -7,10 +7,10 @@ The complete source code is on GitHub: \url{https://github.com/VK-shu/biolab_pro
     \item \texttt{src/calibration/}: calibration computations (EMG, blinks, EEG).
     \item \texttt{src/tools/}: command-line tools, including
         \begin{itemize}[nosep]
-            \item \texttt{train\_eeg.py}: model training and evaluation;
-            \item \texttt{compare\_eeg\_models.py}: comparison of the four models;
-            \item \texttt{bringup.py}: hardware check;
-            \item \texttt{latency\_test.py} and \texttt{log\_summary.py}: Bluetooth latency test and session log statistics.
+            \item \texttt{train\_eeg.py}: model training and evaluation
+            \item \texttt{compare\_eeg\_models.py}: comparison of the four models
+            \item \texttt{bringup.py}: hardware check
+            \item \texttt{latency\_test.py} and \texttt{log\_summary.py}: Bluetooth latency test and session log statistics
         \end{itemize}
     \item \texttt{src/tests/}: unit tests.
     \item \texttt{firmware/}: Arduino firmware (\texttt{emg\_stream}, \texttt{bt\_latency\_test}, HC-05 AT configuration).
@@ -18,14 +18,14 @@ The complete source code is on GitHub: \url{https://github.com/VK-shu/biolab_pro
     \item \texttt{models/}: the trained model (\texttt{eeg\_lda.json}) and the evaluation reports.
 \end{itemize}
 
-How to run (requires \texttt{uv}):
+The following commands run the game and the tools (\texttt{uv} is required).
 \begin{lstlisting}[language=bash, numbers=none, columns=fullflexible]
 uv sync
-uv run python -m src.hub.web --sim     # simulation: Space = grip, F = focus, R = relax, B = blink
+uv run python -m src.hub.web --sim     # sim: Space=grip, F=focus, R=relax, B=blink
 uv run python -m src.hub.web --emg COM5 --eeg COM6   # real hardware (use your serial ports)
 uv run python -m src.tools.train_eeg   # retrain and evaluate the LDA
 uv run python -m src.tools.compare_eeg_models   # LOSO comparison of the four models
 \end{lstlisting}
 Then open \url{http://127.0.0.1:8765} in a browser.
 
-The course dataset is not part of the repository; extract it to \texttt{bci\_dataset\_115-1\_anon/}.
+The course dataset is not part of the repository. It should be extracted to the folder \texttt{bci\_dataset\_115-1\_anon/}. The software used is Python 3 with NumPy, SciPy, scikit-learn (offline training only) and pySerial, the BrainLinkParser SDK, the Arduino IDE, and plain JavaScript, CSS 3D and the Web Audio API in the browser.
