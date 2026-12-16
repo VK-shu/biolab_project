@@ -47,7 +47,7 @@
             \theta_\text{on} = \mathrm{clip}\!\left(\frac{8\sigma}{\text{MVC}-\text{baseline}},\ 0.20,\ 0.50\right),\qquad
             \theta_\text{off} = 0.6\,\theta_\text{on}.
         \]
-        A grip starts after 0.02~s above $\theta_\text{on}$ and ends after 0.06~s below $\theta_\text{off}$, which prevents chattering. The rhythm level uses a second detector without hysteresis, so that two quick beats do not merge into one grip.
+        A grip starts after 0.02~s above $\theta_\text{on}$ and ends after 0.06~s below $\theta_\text{off}$, which prevents chattering. The rhythm level uses a second detector without hysteresis, so that two quick beats do not merge into one grip. \figref{fig:ecg_emg_processing} shows both detectors during real play, where the calibrated thresholds were $\theta_\text{on}=0.5$ and $\theta_\text{off}=0.3$.
 \end{itemize}
 
 \begin{table}[!htb]
@@ -73,8 +73,8 @@
 
 \begin{figure}[!htb]
     \centering
-    \fbox{\parbox[c][4cm][c]{0.9\linewidth}{\centering \todo{To be added from the session log of the demonstration. Normalized EMG envelope (logged at 10~Hz) with $\theta_\text{on}$, $\theta_\text{off}$ and the detected grips.}}}
-    \caption{EMG signal at each processing stage, showing the raw signal, the filtered signal, and the envelope with the detection thresholds.}
+    \includegraphics[width=\linewidth]{29_emg_session_log.pdf}
+    \caption{Grip level (normalized EMG envelope) and detected grips in the real-hardware session in which the demonstration video was recorded. The session log stores the level at 10~Hz, so it can miss the peak of a short grip. The shaded boxes show the start, end and peak found by the detector at the full 250~Hz. The level is not clipped, so it can exceed 1 and lies slightly below 0 at rest.}
     \label{fig:ecg_emg_processing}
 \end{figure}
 
@@ -92,7 +92,7 @@ All signal processing runs in one Python process (\figref{fig:data_flow}).
 
 \begin{itemize}[leftmargin=*]
     \item \textbf{Concurrent streams}: each device has its own reader thread, so neither blocks the other. The BrainLink sends ThinkGear packets (57600 baud), from which the vendor parser extracts the 512~Hz raw EEG. The EMG reader parses the 3-byte packets and resynchronizes on the next \texttt{0xAA} after a malformed one. Every 5~ms the hub thread empties the EMG queue (envelope and grip detectors) and the EEG queue (blinks, and the LDA every 0.5~s). Every 4~ms the bridge thread pushes new events to the browser with Server-Sent Events \cite{whatwg_sse}, and it sends the full state 30 times per second. The browser sends commands back with \texttt{POST}. Each browser tab has its own queue, so a stalled tab cannot slow down the processing. SSE suits the almost one-way data flow and needs only the Python standard library.
-    \item \textbf{Synchronization}: all times come from one high-resolution clock. Bluetooth data arrive in batches, so the arrival time is not the sample time. Each sample time is therefore reconstructed from the minimum of ``arrival time $-$ sample index / sampling rate'' over the last 2~s, which also follows the Arduino clock drift. Events carry the time at which they happened, and the browser maps them onto its own clock the same way, so the rhythm judgement does not depend on transmission delay.
+    \item \textbf{Synchronization}: all times come from one high-resolution clock. Bluetooth data arrive in batches, so the arrival time is not the sample time. Each sample time is therefore reconstructed from the minimum of ``arrival time $-$ sample index / sampling rate'' over the last 2~s, which also follows the Arduino clock drift. Events carry the time at which they happened, and the browser maps them onto its own clock the same way, which reduces the effect of transmission jitter on beat scoring.
     \item \textbf{Robustness and logging}: a device that sends nothing for 1~s is shown as disconnected in the game (there is no automatic reconnection yet). Every session writes its events, the state every 0.1~s and the level results to a log file.
 \end{itemize}
 
@@ -190,12 +190,12 @@ All signal processing runs in one Python process (\figref{fig:data_flow}).
         \textbf{Stage} & \textbf{Estimate (ms)} & \textbf{Basis} \\
         \midrule
         EMG acquisition and Bluetooth & $\approx$ 5--55 & 4~ms sampling and 3.1~ms per packet, with the HC-05 sending in batches (longest gap 51~ms) \\
-        EMG processing and detection & $\approx$ 40--60 & 6~Hz low-pass (group delay $\approx$ 38~ms) plus the 0.02~s onset time \\
+        EMG processing and detection & $\approx$ 40--70 & Envelope lag until the threshold is crossed ($\approx$ 20--50~ms for full grips in simulation) plus the 0.02~s onset time \\
         Blink detection & $\approx$ 100--500 & The event is sent after the blink ends, so the blink duration dominates \\
         Fusion and decision & $\le$ 10 & Hub polls every 5~ms and bridge every 4~ms \\
         Application response & $\approx$ 17--20 & Local SSE and the next frame at 60~Hz \\
         \midrule
-        \textbf{Grip $\rightarrow$ screen} & $\approx$ 70--150 & \\
+        \textbf{Grip $\rightarrow$ screen} & $\approx$ 60--155 & \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -205,7 +205,8 @@ All signal processing runs in one Python process (\figref{fig:data_flow}).
 \begin{itemize}[leftmargin=*]
     \item \textbf{Demonstration video}: a video showing the operating procedure and the results of the game is available at \url{https://youtu.be/dnwBHd3T9Jc}.
     \item \textbf{Completeness}: the four rooms, the calibration and all three kinds of endings are finished (\figref{fig:endings}). The demonstration video shows the game being played with the real hardware, the BrainLink headband and the Exp2 EMG circuit over Bluetooth. EEG, blinks and EMG were all recognised and drove the game as intended, and the game ran smoothly.
-    \item \textbf{Evaluation scope}: we did not run a formal user study with several players, repeated sessions, and pass rates and false triggers per level. The online evaluation is limited to the demonstration and play-testing, and the session logs make such a study possible with the existing software.
+    \item \textbf{Rhythm game with real EMG}: the log of the session in which the video was recorded contains one complete run of the rhythm game. The player hit 63 of the 64 cues with no extra grips, and the single taps were on average 35~ms early.
+    \item \textbf{Evaluation scope}: we did not run a formal user study with several players, repeated sessions, and pass rates and false triggers per level. The online evaluation is limited to the demonstration, one logged rhythm run and play-testing, and the session logs make such a study possible with the existing software.
 \end{itemize}
 
 \begin{figure}[!htb]
@@ -226,9 +227,9 @@ All signal processing runs in one Python process (\figref{fig:data_flow}).
 \begin{itemize}[leftmargin=*]
     \item \textbf{Interpretation of performance}:
         \begin{itemize}[leftmargin=*]
-            \item With 74--78\% single-window accuracy, about a quarter of the decisions made every 0.5~s are wrong. A level that required a run of correct decisions would be almost impossible, but with accumulating meters the player advances as long as correct decisions clearly outnumber wrong ones.
+            \item In the offline LOSO evaluation, approximately one quarter of the individual windows were misclassified. A level that required a run of correct decisions would be almost impossible, but with accumulating meters the player advances as long as correct decisions clearly outnumber wrong ones.
             \item Testing with the real hardware revealed a problem the offline evaluation cannot show. In the dataset, relax is recorded with eyes closed and focus with eyes open, so the classifier partly learns ``eyes closed vs.\ open''. A player with open eyes and a wandering mind also gets a high $p_\text{focus}$. We therefore added the ``eyes open, mind wandering'' calibration segment to set the personal focus threshold, warn if it cannot be separated from focus, and rely more on the reliable eyes-closed relaxation in the prayer. Truly separating the two would need eyes-open training data of both states.
-            \item EMG is better suited to fast control than EEG. The envelope changes strongly, the estimated delay is below about 150~ms, and the grip bar gives immediate feedback. Its reliability, however, depends strongly on the state of the hardware.
+            \item EMG is better suited to fast control than EEG. The envelope changes strongly, the estimated delay is only about 60--155~ms, and the grip bar gives immediate feedback. Its reliability, however, depends strongly on the state of the hardware.
         \end{itemize}
     \item \textbf{Effectiveness and user experience}: early play-testing showed that players need to get used to the controls first, which is why the calibration also serves as practice. Play-testing also led to two further observations.
         \begin{itemize}[leftmargin=*]
@@ -237,14 +238,13 @@ All signal processing runs in one Python process (\figref{fig:data_flow}).
         \end{itemize}
     \item \textbf{Impact of real-time system factors}:
         \begin{itemize}[leftmargin=*]
-            \item \textbf{Latency}: the EEG state follows a change only after about 2--4.5~s because of the 4~s window, so EEG only drives lasting tasks and the rhythm game relies entirely on EMG. To counter false triggers and late judgements in the rhythm game, each beat's judgement window was scaled to 0.7 times on the early side and 1.3 times on the late side, and grip events from the hardware are shifted by 30~ms. The two corrections address different delays. The shared clock removes the transmission delay, while the 30~ms shift compensates the processing delay of the envelope (low-pass filter and onset time, about 20--30~ms measured in simulation), which is still contained in the event time.
+            \item \textbf{Latency}: the EEG state follows a change only after about 2--4.5~s because of the 4~s window, so EEG only drives lasting tasks and the rhythm game relies entirely on EMG. To counter false triggers and late judgements in the rhythm game, each beat's judgement window was scaled to 0.7 times on the early side and 1.3 times on the late side, and grip events from the hardware are shifted by 30~ms. The two corrections address different delays. Shared timestamps reduce the effect of transmission jitter on beat scoring, while the 30~ms shift is a fixed approximation of the lag that remains in the event time. An event is stamped when the envelope crosses the threshold, so the 0.02~s onset time in \tabref{tab:latency} is not part of this lag. In simulation the lag is about 20--50~ms for full grips and grows with a higher threshold or a weaker grip. In the logged run the taps were on average 35~ms early after the shift, so without it they would have been only about 5~ms early. An offset calibrated for each player would therefore be better than a fixed value.
             \item \textbf{Cross-signal interference}: Fp1 is on the forehead, and a hard grip often comes with jaw clenching, frowning or blinking. No level asks for EEG and a grip at the same time, and the lock only accepts deliberate blinks. With the real hardware we did observe that players tend to blink while clenching hard, which can move the cursor of the lock.
-            \item \textbf{Online vs.\ offline performance}: \todo{To be added from the session log of the demonstration. $p_\text{focus}$ during the EEG levels compared with the accuracy estimated at calibration.}
         \end{itemize}
     \item \textbf{Limitations and challenges}:
         \begin{itemize}[leftmargin=*]
             \item \textbf{Inter-subject variability}: offline, 3 subjects stay below 0.60 even with personalization. The calibration warns below 0.65, but the difficulty is not yet adjusted automatically.
             \item \textbf{Robustness}: there is no automatic reconnection after a serial port drops, and the dry BrainLink electrode loses contact when the player moves.
-            \item \textbf{Limited evaluation}: beyond the demonstration and play-testing, we have no quantitative results from real play sessions and no measured latencies.
+            \item \textbf{Limited evaluation}: the only quantitative result from real play is one rhythm run by one player. We have no online EEG accuracy, because the log does not mark when the player was asked to focus or relax, and the latencies are estimates rather than measurements.
         \end{itemize}
 \end{itemize}
